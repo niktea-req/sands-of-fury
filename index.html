@@ -17,7 +17,7 @@ Content-Type: text/html
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>SANDS OF FURY — proto v11</title>
+<title>SANDS OF FURY — proto v11.1</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   #c { filter: saturate(1.14) contrast(1.06); }
@@ -162,7 +162,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v11 · Ифрит, страж песков</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v11.1 · Ифрит, страж песков</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="bossbar" class="hud"><div id="bossname">ИФРИТ · СТРАЖ ПЕСКОВ</div><div id="bosstrack"><div id="bossfill"></div></div></div>
 <div id="combo" class="hud"></div>
@@ -2119,18 +2119,21 @@ const golemLib = { ready: false, model: null, anims: null };
 })();
 
 function golemPlay(e, name, once) {
+  if (e.animBroken) return;
   const next = e.act && e.act[name];
   if (!next) return;
-  if (e.curAct === next) {
-    if (once) next.reset().play();
-    return;
-  }
-  if (e.curAct) e.curAct.fadeOut(0.18);
-  next.reset();
-  if (once) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
-  else next.setLoop(THREE.LoopRepeat, Infinity);
-  next.fadeIn(0.18).play();
-  e.curAct = next;
+  try {
+    if (e.curAct === next) {
+      if (once) next.reset().play();
+      return;
+    }
+    if (e.curAct) e.curAct.fadeOut(0.18);
+    next.reset();
+    if (once) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
+    else next.setLoop(THREE.LoopRepeat, Infinity);
+    next.fadeIn(0.18).play();
+    e.curAct = next;
+  } catch (err) { e.animBroken = true; }
 }
 
 function buildGolem(pal, targetH) {
@@ -2233,7 +2236,7 @@ function heroHitEnemy(e, dmg, dirX, dirZ, kb) {
     e.alive = false;
     if ((e.type === 'golem' || e.type === 'boss') && e.mixer) {
       e.dying = true; e.deadT = 0;
-      golemPlay(e, 'Death', true);
+      try { golemPlay(e, 'Death', true); } catch (err) { e.mixer = null; e.g.visible = false; }
       if (e.type === 'boss') {
         bossEl.style.opacity = '0';
         spawnParticles('demon', e.g.position.x, 1.6, e.g.position.z, 40);
@@ -2253,7 +2256,7 @@ function updateEnemies(dt) {
     const e = enemies[i];
     if (!e.alive) {
       if (e.dying && e.mixer) {
-        e.mixer.update(dt);
+        try { e.mixer.update(dt); } catch (err) { e.mixer = null; }
         e.deadT += dt;
         if (e.deadT > 2.4) {
           e.g.visible = false;
@@ -2303,7 +2306,9 @@ function updateEnemies(dt) {
           if (e.golemSt !== want) golemPlay(e, want, true);
         } else if (want !== e.golemSt) golemPlay(e, want, false);
         e.golemSt = want;
-        if (e.mixer) e.mixer.update(dt);
+        if (e.mixer) {
+          try { e.mixer.update(dt); } catch (err) { e.animBroken = true; e.mixer = null; }
+        }
         if (isBoss) bossFillEl.style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
       }
       if (e.state === 'pursue') {
@@ -2324,7 +2329,9 @@ function updateEnemies(dt) {
           if (e.golemSt !== want) golemPlay(e, want, true);
         } else if (want !== e.golemSt) golemPlay(e, want, false);
         e.golemSt = want;
-        if (e.mixer) e.mixer.update(dt);
+        if (e.mixer) {
+          try { e.mixer.update(dt); } catch (err) { e.animBroken = true; e.mixer = null; }
+        }
         if (isBoss) bossFillEl.style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
       }
       if (e.state === 'pursue') {
@@ -2345,7 +2352,7 @@ function updateEnemies(dt) {
       } else if (e.state === 'wind') {
         if (e.type === 'shade') { e.extra.shL.rotation.x = 0.9; e.extra.shR.rotation.x = 0.9; }
         else if (e.type === 'crawler') { e.extra.c1.rotation.x = -Math.PI / 2 + 1.1; e.extra.c2.rotation.x = -Math.PI / 2 + 1.1; }
-        else { e.extra.shield.rotation.x = -0.5; }
+        else if (e.type === 'shield') { e.extra.shield.rotation.x = -0.5; }
         if (e.t >= st.wind) {
           e.state = 'strike'; e.t = 0;
           if (e.type === 'boss' && e.atkKind === 'Jump') {
@@ -2363,7 +2370,7 @@ function updateEnemies(dt) {
       } else if (e.state === 'strike') {
         if (e.type === 'shade') { e.extra.shL.rotation.x = -1.5; e.extra.shR.rotation.x = -1.5; }
         else if (e.type === 'crawler') { e.extra.c1.rotation.x = -Math.PI / 2 - 0.4; e.extra.c2.rotation.x = -Math.PI / 2 - 0.4; }
-        else { e.extra.shield.rotation.x = 0.55; }
+        else if (e.type === 'shield') { e.extra.shield.rotation.x = 0.55; }
         if (e.t >= 0.15) { e.state = 'recover'; e.t = 0; }
       } else if (e.state === 'recover' && e.t >= st.recover) { e.state = 'pursue'; e.t = 0; }
     }
@@ -2798,5 +2805,6 @@ floor.castShadow = false;
 tick();
 })();
 </script>
-</body>
-</html>
+
+
+</body></html>
