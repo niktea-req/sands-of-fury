@@ -162,7 +162,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v24 · скин-риг героя</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v24.1 · скин-риг · пропорции референса</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="bossbar" class="hud"><div id="bossname">ИФРИТ · СТРАЖ ПЕСКОВ</div><div id="bosstrack"><div id="bossfill"></div></div></div>
 <div id="combo" class="hud"></div>
@@ -2423,16 +2423,16 @@ let skinMesh = null;
   const IDX = { root: 0, hips: 1, spine: 2, chest: 3, neck: 4, head: 5, shL: 6, elL: 7, handL: 8, shR: 9, elR: 10, handR: 11, hipL: 12, kneeL: 13, footL: 14, hipR: 15, kneeR: 16, footR: 17 };
   const SPB = {
     root: [0, 0.06, 0], hips: [0, 1.08, 0], spine: [0, 1.24, 0], chest: [0, 1.48, 0], neck: [0, 1.68, 0], head: [0, 1.84, 0],
-    shL: [-0.26, 1.62, 0], elL: [-0.26, 1.32, 0], handL: [-0.26, 1.04, 0],
-    shR: [0.26, 1.62, 0], elR: [0.26, 1.32, 0], handR: [0.26, 1.04, 0],
+    shL: [-0.30, 1.62, 0], elL: [-0.30, 1.32, 0], handL: [-0.30, 1.04, 0],
+    shR: [0.30, 1.62, 0], elR: [0.30, 1.32, 0], handR: [0.30, 1.04, 0],
     hipL: [-0.14, 1.04, 0], kneeL: [-0.14, 0.58, 0], footL: [-0.14, 0.10, 0],
     hipR: [0.14, 1.04, 0], kneeR: [0.14, 0.58, 0], footR: [0.14, 0.10, 0]
   };
   const DEFS = [
     ['root', null, [0, 0.06, 0]], ['hips', 'root', [0, 1.02, 0]], ['spine', 'hips', [0, 0.16, 0]],
     ['chest', 'spine', [0, 0.24, 0]], ['neck', 'chest', [0, 0.2, 0]], ['head', 'neck', [0, 0.16, 0]],
-    ['shL', 'chest', [-0.26, 0.14, 0]], ['elL', 'shL', [0, -0.3, 0]], ['handL', 'elL', [0, -0.28, 0]],
-    ['shR', 'chest', [0.26, 0.14, 0]], ['elR', 'shR', [0, -0.3, 0]], ['handR', 'elR', [0, -0.28, 0]],
+    ['shL', 'chest', [-0.30, 0.14, 0]], ['elL', 'shL', [0, -0.3, 0]], ['handL', 'elL', [0, -0.28, 0]],
+    ['shR', 'chest', [0.30, 0.14, 0]], ['elR', 'shR', [0, -0.3, 0]], ['handR', 'elR', [0, -0.28, 0]],
     ['hipL', 'hips', [-0.14, -0.04, 0]], ['kneeL', 'hipL', [0, -0.46, 0]], ['footL', 'kneeL', [0, -0.48, 0]],
     ['hipR', 'hips', [0.14, -0.04, 0]], ['kneeR', 'hipR', [0, -0.46, 0]], ['footR', 'kneeR', [0, -0.48, 0]]
   ];
@@ -2532,8 +2532,8 @@ let skinMesh = null;
   }
   // торс: профиль с талией и грудью, цвет: ремень / жилет / голая грудь
   const PROF = [
-    [0.86, 0.17, 0.13], [0.98, 0.19, 0.14], [1.08, 0.16, 0.125], [1.22, 0.20, 0.145],
-    [1.36, 0.235, 0.16], [1.48, 0.25, 0.165], [1.58, 0.22, 0.15], [1.68, 0.13, 0.12]
+    [0.86, 0.17, 0.13], [0.98, 0.20, 0.15], [1.08, 0.165, 0.13], [1.22, 0.215, 0.15],
+    [1.36, 0.265, 0.17], [1.48, 0.275, 0.175], [1.58, 0.235, 0.16], [1.68, 0.13, 0.12]
   ];
   const TW = [
     [0.86, 'hips', 1.0, 'spine', 0.0], [0.98, 'hips', 0.75, 'spine', 0.25], [1.08, 'hips', 0.45, 'spine', 0.55],
@@ -2569,8 +2569,8 @@ let skinMesh = null;
         SFI.push(rings[k][j], rings[k][j2], rings[k + 1][j2]);
         SFI.push(rings[k][j], rings[k + 1][j2], rings[k + 1][j]);
       }
-    sSphere([SPB.shL[0], 1.64, SPB.shL[2]], 0.115, 'chest', 'chest', 1, 0, CV);
-    sSphere([SPB.shR[0], 1.64, SPB.shR[2]], 0.14, 'chest', 'chest', 1, 0, CD);
+    sSphere([SPB.shL[0], 1.64, SPB.shL[2]], 0.13, 'chest', 'chest', 1, 0, CV);
+    sSphere([SPB.shR[0], 1.64, SPB.shR[2]], 0.155, 'chest', 'chest', 1, 0, CD);
     for (let si = 0; si < 3; si++) {
       const aa = 0.5 + si * 0.55;
       sSphere([SPB.shR[0] + Math.cos(aa) * 0.13, 1.66, Math.sin(aa) * 0.09], 0.045, 'shR', 'shR', 1, 0, CD);
@@ -2581,10 +2581,10 @@ let skinMesh = null;
     sTube(['chest', 'shL', 'elL', 'handL'], [0.11, 0.105, 0.085, 0.07], function () { return CS; }, 4);
     // демоническая рука — МАССИВНАЯ версия
     sTube(['chest', 'shR', 'elR', 'handR'], [0.14, 0.13, 0.145, 0.12], function () { return CD; }, 4);
-    sBox([SPB.handL[0], SPB.handL[1] - 0.075, SPB.handL[2]], [0.085, 0.15, 0.09], 'handL', CS);
+    sBox([SPB.handL[0], SPB.handL[1] - 0.075, SPB.handL[2]], [0.09, 0.16, 0.095], 'handL', CB);
     sBox([SPB.handR[0], SPB.handR[1] - 0.08, SPB.handR[2]], [0.115, 0.17, 0.115], 'handR', CD);
     // костяные наросты на демоническом предплечье
-    sSphere([0.26, 1.22, 0.09], 0.05, 'elR', 'handR', 0.35, 0.65, CD);
+    sSphere([0.30, 1.22, 0.09], 0.05, 'elR', 'handR', 0.35, 0.65, [0.30, 0.55, 0.92]);
     sSphere([0.26, 1.14, -0.09], 0.045, 'elR', 'handR', 0.6, 0.4, CD);
     sSphere([0.32, 1.3, 0.03], 0.04, 'elR', 'elR', 1, 0, CD);
     // ноги
@@ -2596,7 +2596,6 @@ let skinMesh = null;
   (function buildHead() {
     sSphere([SPB.head[0], SPB.head[1] + 0.02, SPB.head[2]], 0.12, 'head', 'head', 1, 0, CS, 7);
     sSphere([SPB.head[0], SPB.head[1] + 0.065, SPB.head[2]], 0.125, 'head', 'head', 1, 0, CL, 6, 0.75);
-    sBox([0, 1.905, 0.1], [0.17, 0.05, 0.06], 'head', CR);
   })();
   (function buildScarf() {
     sSphere([0, 1.69, 0.02], 0.10, 'neck', 'chest', 0.6, 0.4, CF, 5, 0.35);
@@ -2628,6 +2627,13 @@ let skinMesh = null;
   for (let i = 0; i < scarfTails.length; i++) {
     SKINB.head.add(scarfTails[i]);
     scarfTails[i].position.y -= 0.1;
+  }
+  // лицо и детали кодовой головы — на кость head скина (skull/hairTop скрыты: у скина свои)
+  for (let i = headG.children.length - 1; i >= 0; i--) {
+    const ch = headG.children[i];
+    if (ch === skull || ch === hairTop) { ch.visible = false; continue; }
+    SKINB.head.add(ch);
+    ch.position.y -= 0.1;
   }
   body.visible = false;
 })();
