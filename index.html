@@ -162,7 +162,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v24.2 · пальцы · когти · детализация</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">v24.3 · GLB-скульптура героя · риг</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="bossbar" class="hud"><div id="bossname">ИФРИТ · СТРАЖ ПЕСКОВ</div><div id="bosstrack"><div id="bossfill"></div></div></div>
 <div id="combo" class="hud"></div>
@@ -2703,6 +2703,40 @@ let skinMesh = null;
     SKINB.head.add(ch);
     ch.position.y -= 0.1;
   }
+  /* === GLB-СКУЛЬПТУРА v24.3: ригнутая модель поверх кодового скина; при неудаче остаётся фоллбэк === */
+  (function loadHeroGLB() {
+    fetch('hero.glb').then(r => r.arrayBuffer()).then(buf => {
+      new GLTFLoader().parse(buf, '', (gltf) => {
+        try {
+          let mesh = null;
+          gltf.scene.traverse(o => { if (o.isSkinnedMesh && !mesh) mesh = o; });
+          if (!mesh) return;
+          const NB = {};
+          mesh.skeleton.bones.forEach(b => { if (b.name && b.name.startsWith('sk_')) NB[b.name.slice(3)] = b; });
+          if (!NB.handL || !NB.footR) return;
+          mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+          mesh.material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGrad });
+          SKINB.handL.remove(handSword); SKINB.handL.remove(handGun);
+          SKINB.chest.remove(backSword);
+          SKINB.elR.remove(heroGlow);
+          SKINB.spine.remove(coatTail);
+          NB.handL.add(handSword); handSword.position.set(0, 0.03, 0.02); handSword.rotation.set(0, 0, 0);
+          NB.handL.add(handGun); handGun.position.set(0, 0.05, 0.03);
+          NB.chest.add(backSword); backSword.position.set(0.09, 0.06, -0.18);
+          NB.elR.add(heroGlow); heroGlow.position.set(0, -0.15, 0);
+          NB.spine.add(coatTail); coatTail.position.set(0, -0.17, -0.1);
+          for (let i = 0; i < scarfTails.length; i++) NB.head.add(scarfTails[i]);
+          const faceKids = [];
+          for (let i = 0; i < SKINB.head.children.length; i++) faceKids.push(SKINB.head.children[i]);
+          for (let i = 0; i < faceKids.length; i++) NB.head.add(faceKids[i]);
+          ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'shL', 'elL', 'handL', 'shR', 'elR', 'handR',
+           'hipL', 'kneeL', 'footL', 'hipR', 'kneeR', 'footR'].forEach(nm => { SKINB[nm] = NB[nm]; });
+          skinMesh.visible = false;
+          hero.add(gltf.scene);
+        } catch (e) { console.warn('hero glb apply err', e); }
+      }, (e) => console.warn('hero glb parse err', e));
+    }).catch(e => console.warn('hero glb fetch err', e));
+  })();
   body.visible = false;
 })();
 function applySkinPose(k) {
