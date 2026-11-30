@@ -17,7 +17,7 @@ Content-Type: text/html
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>SANDS OF FURY — proto v8</title>
+<title>SANDS OF FURY — proto v9</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   #c { filter: saturate(1.14) contrast(1.06); }
@@ -153,7 +153,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v8 · детализация окружения</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v9 · настоящий блум</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="combo" class="hud"></div>
 <div id="hpwrap" class="hud"><div id="hpbar"><div id="hpfill"></div></div><div id="wave">ВОЛНА 1</div></div>
@@ -186,8 +186,23 @@ Content-Type: text/html
 <div id="toast"></div>
 <div id="rotate">Поверни телефон — так удобнее</div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
-<script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.159.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+window.__GLTFLoader = GLTFLoader;
+
 (function () {
 'use strict';
 
@@ -198,6 +213,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.3;
+let composer = null, bloomPass = null;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.FogExp2(0xe8cba0, 0.011);
@@ -208,12 +224,22 @@ const clock = new THREE.Clock();
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
+  if (composer) composer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', function () { setTimeout(resize, 300); });
 resize();
+// постобработка: настоящий bloom (Unreal) + вывод с тон-маппингом
+composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.42, 0.65, 0.82
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
 // защита от зума страницы (двойной тап и pinch на iOS)
 document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
 document.addEventListener('gesturechange', function (e) { e.preventDefault(); });
@@ -537,7 +563,7 @@ for (let i = 0; i < 4; i++) {
   scene.add(pl);
   plights.push(pl);
   const fg = makeGlow(0xffb060, 4.2);
-  fg.material.opacity = 0.95;
+  fg.material.opacity = 0.72;
   fg.position.set(x, 1.9, z);
   scene.add(fg);
   glows.push(fg);
@@ -830,7 +856,7 @@ handGun.visible = false;
 armL.elbow.add(handGun);
 // свечение демонической руки (пульсирует)
 const heroGlow = makeGlow(0x4488ff, 1.5);
-heroGlow.material.opacity = 0.22;
+heroGlow.material.opacity = 0.17;
 heroGlow.position.y = -0.33;
 armR.elbow.add(heroGlow);
 
@@ -1414,7 +1440,7 @@ function doGunShot(fwdX, fwdZ) {
   spawnParticles('sparkFist', ox, 1.25, oz, 5);
   muzzleGlow.position.set(ox, 1.3, oz);
   muzzleGlow.visible = true;
-  muzzleGlow.material.opacity = 0.95;
+  muzzleGlow.material.opacity = 0.78;
   muzzleT = 0.12;
   fovPunch = Math.min(1, fovPunch + (atk.big ? 0.5 : 0.28));
   if (any) {
@@ -2078,7 +2104,7 @@ function spawnEnemy(type) {
   scene.add(built.g);
   built.g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const eg = makeGlow(type === 'warden' ? 0x54c8ff : 0xff8a2a, 0.72);
-  eg.material.opacity = 0.8;
+  eg.material.opacity = 0.6;
   eg.position.y = type === 'warden' ? 1.52 : type === 'crawler' ? 0.5 : 1.62;
   built.g.add(eg);
   const barY = type === 'warden' || type === 'shield' ? 2.15 : type === 'crawler' ? 1.15 : 2.05;
@@ -2317,7 +2343,7 @@ function waveLogic(dt) {
 }
 
 /* ============================== ЦИКЛ ============================== */
-let fpsAcc = 0, fpsFrames = 0;
+let fpsAcc = 0, fpsFrames = 0, lowFpsStrikes = 0, pixelLow = false;
 const fpsEl = document.getElementById('fps');
 
 function tick() {
@@ -2325,7 +2351,7 @@ function tick() {
   const dtRaw = Math.min(clock.getDelta(), 0.05);
   if (menuOpen || paused) {
     if (menuOpen) drawRain();
-    renderer.render(scene, camera);
+    composer.render();
     return;
   }
   if (hitstopT > 0) hitstopT -= dtRaw;
@@ -2465,7 +2491,7 @@ function tick() {
   const dg = 1 + demonFlash * 2.2;
   M.demonArm.emissiveIntensity = (0.45 + Math.sin(worldT * 3) * 0.15) * dg;
   M.demonHand.emissiveIntensity = (0.7 + Math.sin(worldT * 3.3) * 0.25) * dg;
-  heroGlow.material.opacity = 0.22 + Math.sin(worldT * 3) * 0.06 + demonFlash * 0.55;
+  heroGlow.material.opacity = 0.17 + Math.sin(worldT * 3) * 0.05 + demonFlash * 0.45;
   const sway = Math.sin(worldT * 2.1) * 0.06 + m * 0.22;
   coatTail.rotation.x = -sway;
   coatFrontL.rotation.x = sway * 0.5;
@@ -2501,7 +2527,7 @@ function tick() {
   updateTracers(dtRaw);
   if (muzzleT > 0) {
     muzzleT -= dtRaw;
-    muzzleGlow.material.opacity = Math.max(0, muzzleT / 0.12) * 0.95;
+    muzzleGlow.material.opacity = Math.max(0, muzzleT / 0.12) * 0.78;
     if (muzzleT <= 0) muzzleGlow.visible = false;
   }
   updateDmg(dtRaw);
@@ -2570,11 +2596,22 @@ function tick() {
   // --- fps
   fpsAcc += dtRaw; fpsFrames++;
   if (fpsAcc >= 0.5) {
-    fpsEl.textContent = Math.round(fpsFrames / fpsAcc) + ' fps';
+    const fpsNow = Math.round(fpsFrames / fpsAcc);
+    fpsEl.textContent = fpsNow + ' fps';
     fpsAcc = 0; fpsFrames = 0;
+    // страховка производительности: если FPS просел — снижаем разрешение и блум
+    if (!pixelLow) {
+      if (fpsNow < 45) lowFpsStrikes++; else lowFpsStrikes = 0;
+      if (lowFpsStrikes >= 4) {
+        pixelLow = true;
+        renderer.setPixelRatio(1);
+        if (composer) composer.setPixelRatio(1);
+        if (bloomPass) bloomPass.strength = 0.3;
+      }
+    }
   }
 
-  renderer.render(scene, camera);
+  composer.render();
 }
 
 // тени: только непрозрачные меши
