@@ -162,7 +162,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">v24.3 · GLB-скульптура героя · риг</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">v25.0 · готовые модели героя и врагов · пустынное окружение</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="bossbar" class="hud"><div id="bossname">ИФРИТ · СТРАЖ ПЕСКОВ</div><div id="bosstrack"><div id="bossfill"></div></div></div>
 <div id="combo" class="hud"></div>
@@ -212,6 +212,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 window.__GLTFLoader = GLTFLoader;
 
 (function () {
@@ -604,13 +605,53 @@ for (let i = 0; i < cityInner.length; i += 4) {
     scene.add(rail);
   }
 }
-// скалы-гиганты на горизонте
+// скалы-гиганты на горизонте (скрываются, если env.glb загрузился)
+const giantRocks = [];
 for (let i = 0; i < 3; i++) {
   const a = i * 2.1 + 0.9;
   const pk = new THREE.Mesh(new THREE.ConeGeometry(7 + i * 1.5, 15 + i * 4, 7), toonMat(0xa89278));
   pk.position.set(Math.cos(a) * (52 + i * 6), 5, Math.sin(a) * (52 + i * 6));
   scene.add(pk);
+  giantRocks.push(pk);
 }
+/* ============================== ОКРУЖЕНИЕ v25: готовые скалы и холмы (Gobkit Nature Kit, CC0) ============================== */
+(function loadEnvGLB() {
+  fetch('env.glb').then(r => r.arrayBuffer()).then(buf => {
+    new GLTFLoader().parse(buf, '', (gltf) => {
+      try {
+        const place = {
+          HillSand001: { p: [24, 0, -18], ry: 0.4, s: 1.7 },
+          HillSand002: { p: [-20, 0, -25], ry: 2.2, s: 2.1 },
+          HillSand003: { p: [-28, 0, 12], ry: 1.1, s: 1.6 },
+          Cliff001: { p: [17, 0, -27], ry: 0.9, s: 1.9 },
+          Cliff002: { p: [-16, 0, -24], ry: 2.6, s: 1.7 },
+          Cliff003: { p: [27, 0, 14], ry: 4.1, s: 2.0 },
+          Rock001: { p: [19, 0, 3.5], ry: 0.5, s: 0.55 },
+          Rock002: { p: [-19.5, 0, -2.5], ry: 2.8, s: 0.6 },
+          Rock003: { p: [3.5, 0, -19], ry: 1.7, s: 0.5 },
+          MountainFar001: { p: [58, 0, -34], ry: 0.3, s: 2.6 },
+          MountainFar002: { p: [-62, 0, -20], ry: 2.0, s: 2.8 },
+          MountainFar003: { p: [24, 0, -64], ry: 3.4, s: 2.4 }
+        };
+        gltf.scene.traverse(o => {
+          if (o.isMesh) {
+            o.castShadow = true; o.receiveShadow = true;
+            o.material = new THREE.MeshToonMaterial({ map: o.material.map, gradientMap: toonGrad });
+          }
+        });
+        gltf.scene.children.forEach(n => {
+          const pl = place[n.name];
+          if (!pl) return;
+          n.position.set(pl.p[0], pl.p[1], pl.p[2]);
+          n.rotation.y = pl.ry;
+          n.scale.setScalar(pl.s);
+        });
+        scene.add(gltf.scene);
+        for (let i = 0; i < giantRocks.length; i++) giantRocks[i].visible = false;
+      } catch (e) { console.warn('env glb apply err', e); }
+    }, (e) => console.warn('env glb parse err', e));
+  }).catch(e => console.warn('env glb fetch err', e));
+})();
 /* ============================== СКАЛЬНЫЙ ГОРОД (v18) ============================== */
 // водопад за стеной: струи + анимация течения
 const fallCv = document.createElement('canvas');
@@ -2419,6 +2460,32 @@ let heroDustT = 0;
 /* ============================== СКИН-РИГ ГЕРОЯ v24 ============================== */
 const SKINB = {}, skinBones = [];
 let skinMesh = null;
+/* герой-риг v25: состояние загрузки готового Prince (объявлено заранее для tick) */
+let heroPR = null;
+const heroStickP = new THREE.Vector3(), heroStickQ = new THREE.Quaternion();
+function heroStickRigged() {
+  if (!heroPR || !heroPR.ready) return;
+  const L = heroPR.rigHandL, R = heroPR.rigHandR;
+  if (L) {
+    L.getWorldPosition(heroStickP); L.getWorldQuaternion(heroStickQ);
+    handSword.position.copy(heroStickP); handSword.quaternion.copy(heroStickQ);
+    handGun.position.copy(heroStickP); handGun.quaternion.copy(heroStickQ);
+  }
+  if (R) {
+    R.getWorldPosition(heroStickP); R.getWorldQuaternion(heroStickQ);
+    heroGlow.position.copy(heroStickP); heroGlow.quaternion.copy(heroStickQ);
+  }
+}
+function heroPlay(name, restart) {
+  if (!heroPR || !heroPR.ready) return;
+  let next = heroPR.acts[name];
+  if (!next) { const low = name.toLowerCase(); next = heroPR.acts[low]; }
+  if (!next && heroPR.acts.idle) next = heroPR.acts.idle;
+  if (!next) return;
+  if (heroPR.curAct && heroPR.curAct !== next) heroPR.curAct.fadeOut(0.18);
+  if (next !== heroPR.curAct) { next.reset().fadeIn(0.18).play(); heroPR.curAct = next; }
+  else if (restart) { next.reset().play(); }
+}
 (function buildSkinHero() {
   const IDX = { root: 0, hips: 1, spine: 2, chest: 3, neck: 4, head: 5, shL: 6, elL: 7, handL: 8, shR: 9, elR: 10, handR: 11, hipL: 12, kneeL: 13, footL: 14, hipR: 15, kneeR: 16, footR: 17 };
   const SPB = {
@@ -2703,39 +2770,65 @@ let skinMesh = null;
     SKINB.head.add(ch);
     ch.position.y -= 0.1;
   }
-  /* === GLB-СКУЛЬПТУРА v24.3: ригнутая модель поверх кодового скина; при неудаче остаётся фоллбэк === */
-  (function loadHeroGLB() {
-    fetch('hero.glb').then(r => r.arrayBuffer()).then(buf => {
+  /* === ГЕРОЙ v25: готовый ригнутый Prince (Gobkit, CC0). Фоллбэк — кодовый скин v24.2 === */
+  (function loadPrinceGLB() {
+    fetch('prince.glb').then(r => r.arrayBuffer()).then(buf => {
       new GLTFLoader().parse(buf, '', (gltf) => {
         try {
-          let mesh = null;
-          gltf.scene.traverse(o => { if (o.isSkinnedMesh && !mesh) mesh = o; });
-          if (!mesh) return;
-          const NB = {};
-          mesh.skeleton.bones.forEach(b => { if (b.name && b.name.startsWith('sk_')) NB[b.name.slice(3)] = b; });
-          if (!NB.handL || !NB.footR) return;
-          mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
-          mesh.material = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGrad });
+          const model = gltf.scene;
+          const box = new THREE.Box3().setFromObject(model);
+          const h = Math.max(0.01, box.max.y - box.min.y);
+          const k = 1.85 / h;
+          model.scale.setScalar(k);
+          model.position.y = -box.min.y * k;
+          hero.add(model);
+          const mixer = new THREE.AnimationMixer(model);
+          const acts = {};
+          (gltf.animations || []).forEach(c => {
+            acts[c.name] = mixer.clipAction(c);
+            if (c.name === 'Attack' || c.name === 'Death' || c.name === 'Hit' || c.name === 'Special') {
+              acts[c.name].setLoop(THREE.LoopOnce); acts[c.name].clampWhenFinished = true;
+            }
+          });
+          const bones = [];
+          model.traverse(o => { if (o.isBone) bones.push(o); });
+          const isB = new Set(bones);
+          const root = bones.find(b2 => !isB.has(b2.parent));
+          const hips = root && root.children.filter(c => isB.has(c))[0];
+          let chestN = null, legL = null, legR = null;
+          if (hips) {
+            hips.children.forEach(c => {
+              if (!isB.has(c)) return;
+              if (c.position.x > 0.0001) legL = c;
+              else if (c.position.x < -0.0001) legR = c;
+              else chestN = c;
+            });
+          }
+          let armL = null, armR = null;
+          if (chestN) {
+            chestN.children.forEach(c => {
+              if (!isB.has(c)) return;
+              if (c.position.x > 0.0001) armL = c;
+              else if (c.position.x < -0.0001) armR = c;
+            });
+          }
+          const handL = armL && armL.children.filter(c => isB.has(c))[0];
+          const handR = armR && armR.children.filter(c => isB.has(c))[0];
+          if (!handL || !handR) throw new Error('bones not found');
+          // пропы со скина — в сцену (каждый кадр позиционируются heroStickRigged)
           SKINB.handL.remove(handSword); SKINB.handL.remove(handGun);
-          SKINB.chest.remove(backSword);
-          SKINB.elR.remove(heroGlow);
-          SKINB.spine.remove(coatTail);
-          NB.handL.add(handSword); handSword.position.set(0, 0.03, 0.02); handSword.rotation.set(0, 0, 0);
-          NB.handL.add(handGun); handGun.position.set(0, 0.05, 0.03);
-          NB.chest.add(backSword); backSword.position.set(0.09, 0.06, -0.18);
-          NB.elR.add(heroGlow); heroGlow.position.set(0, -0.15, 0);
-          NB.spine.add(coatTail); coatTail.position.set(0, -0.17, -0.1);
-          for (let i = 0; i < scarfTails.length; i++) NB.head.add(scarfTails[i]);
-          const faceKids = [];
-          for (let i = 0; i < SKINB.head.children.length; i++) faceKids.push(SKINB.head.children[i]);
-          for (let i = 0; i < faceKids.length; i++) NB.head.add(faceKids[i]);
-          ['root', 'hips', 'spine', 'chest', 'neck', 'head', 'shL', 'elL', 'handL', 'shR', 'elR', 'handR',
-           'hipL', 'kneeL', 'footL', 'hipR', 'kneeR', 'footR'].forEach(nm => { SKINB[nm] = NB[nm]; });
+          SKINB.chest.remove(backSword); SKINB.elR.remove(heroGlow); SKINB.spine.remove(coatTail);
+          for (let i = 0; i < scarfTails.length; i++) SKINB.head.remove(scarfTails[i]);
+          for (let i = SKINB.head.children.length - 1; i >= 0; i--) SKINB.head.children[i].visible = false;
+          skull.visible = false; hairTop.visible = false;
           skinMesh.visible = false;
-          hero.add(gltf.scene);
-        } catch (e) { console.warn('hero glb apply err', e); }
-      }, (e) => console.warn('hero glb parse err', e));
-    }).catch(e => console.warn('hero glb fetch err', e));
+          scene.add(handSword); scene.add(handGun); scene.add(heroGlow);
+          backSword.visible = false; coatTail.visible = false;
+          for (let i = 0; i < scarfTails.length; i++) scarfTails[i].visible = false;
+          heroPR = { ready: true, mixer: mixer, acts: acts, rigHandL: handL, rigHandR: handR, curAct: null };
+        } catch (err) { console.warn('prince apply err', err); heroPR = null; }
+      }, (err) => console.warn('prince parse err', err));
+    }).catch(err => console.warn('prince fetch err', err));
   })();
   body.visible = false;
 })();
@@ -2875,6 +2968,52 @@ function buildWarden() {
   b.add(ring);
   return { g: g, b: b, gem: gem };
 }
+
+/* ============================== СВОИ ВРАГИ v25: готовые ригнутые модели ============================== */
+const RIG_ENEMY = {};
+function initRigEnemy(type, url, targetH, tint) {
+  RIG_ENEMY[type] = { ready: false, model: null, anims: [], targetH: targetH, tint: tint || null };
+  fetch(url).then(r => r.arrayBuffer()).then(buf => {
+    new GLTFLoader().parse(buf, '', (gltf) => {
+      RIG_ENEMY[type].model = gltf.scene;
+      RIG_ENEMY[type].anims = gltf.animations || [];
+      RIG_ENEMY[type].ready = true;
+    }, (err) => console.warn('rig parse err', type, err));
+  }).catch(err => console.warn('rig fetch err', type, err));
+}
+function buildRiggedEnemy(type) {
+  const lib = RIG_ENEMY[type];
+  const sk = cloneSkeleton(lib.model);
+  sk.traverse(o => {
+    if (o.isMesh) {
+      o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+      o.material = new THREE.MeshToonMaterial({ map: o.material.map, color: lib.tint || 0xffffff, gradientMap: toonGrad });
+    }
+  });
+  const g = new THREE.Group(), b = new THREE.Group();
+  g.add(b); b.add(sk);
+  const box = new THREE.Box3().setFromObject(sk);
+  const h = Math.max(0.01, box.max.y - box.min.y);
+  const k = lib.targetH / h;
+  sk.scale.setScalar(k);
+  sk.position.y = -box.min.y * k;
+  const mixer = new THREE.AnimationMixer(sk);
+  const act = {};
+  lib.anims.forEach(c => {
+    act[c.name] = mixer.clipAction(c);
+    if (c.name === 'Attack' || c.name === 'Death' || c.name === 'Hit' || c.name === 'Special' ||
+        c.name === 'attack' || c.name === 'dead' || c.name === 'hit' || c.name === 'special') {
+      act[c.name].setLoop(THREE.LoopOnce); act[c.name].clampWhenFinished = true;
+    }
+  });
+  return { g: g, b: b, mixer: mixer, act: act };
+}
+initRigEnemy('shade', 'minion-a01.glb', 1.5);
+initRigEnemy('crawler', 'footman.glb', 1.4);
+initRigEnemy('warden', 'vampirecountess.glb', 1.85);
+initRigEnemy('shield', 'palacehalberdier.glb', 2.35);
+initRigEnemy('golem', 'tombmummy.glb', 2.5);
+initRigEnemy('boss', 'werewolfcaptain.glb', 3.6);
 
 const STATS = {
   shade: { hp: 40, spd: 2.7, dmg: 9, range: 1.8, wind: 0.45, recover: 0.5, kill: 8 },
@@ -3076,6 +3215,14 @@ function buildBrute(pal, sc, isBoss) {
 /* ============================== СВОИ ВРАГИ v21 ============================== */
 function golemPlay(e, name, restart) {
   e.golemSt = name; e.poseT = 0;
+  if (!e.mixer || !e.act) return;
+  let next = e.act[name];
+  if (!next) { const low = name.toLowerCase(); next = e.act[low]; }
+  if (!next && e.act.idle) next = e.act.idle;
+  if (!next) return;
+  if (e.curAct && e.curAct !== next) e.curAct.fadeOut(0.18);
+  if (next !== e.curAct) { next.reset().fadeIn(0.18).play(); e.curAct = next; }
+  else if (restart) { next.reset().play(); }
 }
 const MUMMY_PAL = { main: 0xcab98f, dark: 0x8a7656, crack: 0xff9a3c };
 function buildMummy() {
@@ -3268,7 +3415,10 @@ function enemyPose(e, dt) {
 }
 function spawnEnemy(type) {
   const st = STATS[type];
-  const built = type === 'shade' ? buildShade() : type === 'crawler' ? buildCrawler() : type === 'warden' ? buildWarden() : type === 'golem' ? buildStoneGuard() : type === 'boss' ? buildIfrit() : buildShield();
+  const built = RIG_ENEMY[type] && RIG_ENEMY[type].ready
+    ? buildRiggedEnemy(type)
+    : (type === 'shade' ? buildShade() : type === 'crawler' ? buildCrawler() : type === 'warden' ? buildWarden() : type === 'golem' ? buildStoneGuard() : type === 'boss' ? buildIfrit() : buildShield());
+  const rigH = built.mixer ? RIG_ENEMY[type].targetH : 0;
   let px = 14, pz = 0;
   for (let tries = 0; tries < 12; tries++) {
     const a = Math.random() * Math.PI * 2;
@@ -3282,16 +3432,17 @@ function spawnEnemy(type) {
   built.g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   const eg = makeGlow(type === 'boss' ? 0x7fd8ff : type === 'warden' ? 0x54c8ff : 0xff8a2a, 0.72);
   eg.material.opacity = 0.6;
-  eg.position.y = type === 'warden' ? 1.52 : type === 'crawler' ? 0.5 : type === 'golem' ? (built.topY || 2.3) * 0.92 : 1.62;
+  eg.position.y = rigH ? rigH * 0.72 : type === 'warden' ? 1.52 : type === 'crawler' ? 0.5 : type === 'golem' ? (built.topY || 2.3) * 0.92 : 1.62;
   built.g.add(eg);
-  const barY = type === 'golem' ? (built.topY || 2.3) + 0.35 : type === 'warden' || type === 'shield' ? 2.15 : type === 'crawler' ? 1.15 : 2.05;
+  const barY = rigH ? rigH + 0.35 : type === 'golem' ? (built.topY || 2.3) + 0.35 : type === 'warden' || type === 'shield' ? 2.15 : type === 'crawler' ? 1.15 : 2.05;
   const barW = type === 'crawler' ? 0.8 : 1.0;
   const e = {
     type: type, st: st, g: built.g, b: built.b, extra: built, bar: makeEnemyBar(built.g, barY, barW),
     hp: st.hp, maxHp: st.hp, alive: true,
     state: 'spawn', t: 0, face: 0, walk: Math.random() * 6,
     vel: new THREE.Vector3(), shakeT: 0, spawnT: 0, blockT: 0, shieldBrk: false,
-    golemSt: '', joints: built.joints || null, poseT: 0, hitT: 0
+    golemSt: '', joints: built.joints || null, poseT: 0, hitT: 0,
+    mixer: built.mixer || null, act: built.act || null, curAct: null
   };
   enemies.push(e);
   drawEnemyHp(e);
@@ -3326,7 +3477,15 @@ function heroHitEnemy(e, dmg, dirX, dirZ, kb) {
   spawnDmg(e.g.position.x, 1.9, e.g.position.z, dmg, dmg >= 20);
   if (e.hp <= 0) {
     e.alive = false;
-    if (e.type === 'golem' || e.type === 'boss') {
+    if (e.mixer) {
+      e.dying = true; e.deadT = 0;
+      golemPlay(e, 'Death', true);
+      if (e.type === 'boss') {
+        bossEl.style.opacity = '0';
+        spawnParticles('demon', e.g.position.x, 1.6, e.g.position.z, 40);
+        boomRing(e.g.position.x, e.g.position.z, 4.2);
+      }
+    } else if (e.type === 'golem' || e.type === 'boss') {
       e.dying = true; e.deadT = 0;
       golemPlay(e, 'Death', true);
       if (e.type === 'boss') {
@@ -3348,7 +3507,8 @@ function updateEnemies(dt) {
     const e = enemies[i];
     if (!e.alive) {
       if (e.dying) {
-        enemyPose(e, dt);
+        if (e.mixer) { try { e.mixer.update(dt); } catch (err) { e.mixer = null; } }
+        else enemyPose(e, dt);
         e.deadT += dt;
         if (e.deadT > 2.4) {
           e.g.visible = false;
@@ -3391,13 +3551,18 @@ function updateEnemies(dt) {
       e.b.position.y = Math.sin(e.walk * 1.2) * 0.06;
       e.extra.gem.scale.setScalar(e.state === 'wind' ? 1.8 + Math.sin(e.t * 20) * 0.8 : 1.8);
       if (e.state === 'spawn') e.state = 'pursue';
-      if (e.type === 'golem' || e.type === 'boss') {
+      if (e.mixer) {
+        const want = (e.state === 'wind' || e.state === 'strike') ? 'Attack' : (e.hitT > 0 ? 'Hit' : e.state === 'recover' ? 'Idle' : 'Run');
+        if (want !== e.golemSt) golemPlay(e, want, want === 'Attack');
+        try { e.mixer.update(dt); } catch (err) { e.mixer = null; }
+      } else if (e.type === 'golem' || e.type === 'boss') {
         const isBoss = e.type === 'boss';
         const want = e.state === 'pursue' ? 'Run' : (e.state === 'wind' || e.state === 'strike') ? 'Attack' : 'Idle';
         if (want !== e.golemSt) golemPlay(e, want, want === 'Attack');
         if (isBoss) bossFillEl.style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
         enemyPose(e, dt);
       }
+      if (e.type === 'boss') bossFillEl.style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
       if (e.state === 'pursue') {
         if (dist <= 11 && dist >= 4.5) { e.state = 'wind'; e.t = 0; }
       } else if (e.state === 'wind') {
@@ -3409,7 +3574,12 @@ function updateEnemies(dt) {
       } else if (e.state === 'recover' && e.t >= st.recover) { e.state = 'pursue'; e.t = 0; }
     } else {
       if (e.state === 'spawn') e.state = 'pursue';
-      if (e.type === 'golem' || e.type === 'boss') {
+      if (e.mixer) {
+        const want = (e.state === 'wind' || e.state === 'strike') ? 'Attack' : (e.hitT > 0 ? 'Hit' : e.state === 'recover' ? 'Idle' : 'Run');
+        if (want !== e.golemSt) golemPlay(e, want, want === 'Attack');
+        if (e.type === 'boss') bossFillEl.style.width = Math.max(0, e.hp / e.maxHp * 100) + '%';
+        try { e.mixer.update(dt); } catch (err) { e.mixer = null; }
+      } else if (e.type === 'golem' || e.type === 'boss') {
         const isBoss = e.type === 'boss';
         const want = e.state === 'pursue' ? 'Run' : (e.state === 'wind' || e.state === 'strike') ? 'Attack' : 'Idle';
         if (want !== e.golemSt) golemPlay(e, want, want === 'Attack');
@@ -3419,7 +3589,7 @@ function updateEnemies(dt) {
       if (e.state === 'pursue') {
         e.g.position.x += dx / dist * st.spd * dt;
         e.g.position.z += dz / dist * st.spd * dt;
-        if (e.type === 'shade') {
+        if (!e.mixer && e.type === 'shade') {
           e.extra.shL.rotation.x = Math.sin(e.walk) * 0.5;
           e.extra.shR.rotation.x = -Math.sin(e.walk) * 0.5;
         } else if (e.type === 'crawler') {
@@ -3432,10 +3602,14 @@ function updateEnemies(dt) {
         if (dist < st.range) { e.state = 'wind'; e.t = 0; e.atkKind = 'Punch'; }
         else if (e.type === 'boss' && dist > 5.5 && dist < 9.5 && e.t > 1.8) { e.state = 'wind'; e.t = 0; e.atkKind = 'Jump'; }
       } else if (e.state === 'wind') {
-        if (e.type === 'shade') { e.extra.shL.rotation.x = 0.9; e.extra.shR.rotation.x = 0.9; }
-        else if (e.type === 'crawler') { e.extra.c1.rotation.x = -Math.PI / 2 + 1.1; e.extra.c2.rotation.x = -Math.PI / 2 + 1.1; }
-        else if (e.type === 'shield') { e.extra.shield.rotation.x = -0.5; }
-        if ((e.type === 'golem' || e.type === 'boss') && e.atkKind !== 'Jump') {
+        if (!e.mixer) {
+          if (e.type === 'shade') { e.extra.shL.rotation.x = 0.9; e.extra.shR.rotation.x = 0.9; }
+          else if (e.type === 'crawler') { e.extra.c1.rotation.x = -Math.PI / 2 + 1.1; e.extra.c2.rotation.x = -Math.PI / 2 + 1.1; }
+          else if (e.type === 'shield') { e.extra.shield.rotation.x = -0.5; }
+        } else if (e.atkKind === 'Jump') {
+          e.b.position.y += (-0.22 - e.b.position.y) * Math.min(1, dt * 8);
+        }
+        if ((e.mixer || e.type === 'golem' || e.type === 'boss') && e.atkKind !== 'Jump') {
           const wx = S.pos.x - e.g.position.x, wz = S.pos.z - e.g.position.z;
           const wd = Math.max(0.001, Math.hypot(wx, wz));
           if (wd > st.range * 0.65 && wd < st.range + 2.2) {
@@ -3461,9 +3635,13 @@ function updateEnemies(dt) {
           sfx('whoosh');
         }
       } else if (e.state === 'strike') {
-        if (e.type === 'shade') { e.extra.shL.rotation.x = -1.5; e.extra.shR.rotation.x = -1.5; }
-        else if (e.type === 'crawler') { e.extra.c1.rotation.x = -Math.PI / 2 - 0.4; e.extra.c2.rotation.x = -Math.PI / 2 - 0.4; }
-        else if (e.type === 'shield') { e.extra.shield.rotation.x = 0.55; }
+        if (!e.mixer) {
+          if (e.type === 'shade') { e.extra.shL.rotation.x = -1.5; e.extra.shR.rotation.x = -1.5; }
+          else if (e.type === 'crawler') { e.extra.c1.rotation.x = -Math.PI / 2 - 0.4; e.extra.c2.rotation.x = -Math.PI / 2 - 0.4; }
+          else if (e.type === 'shield') { e.extra.shield.rotation.x = 0.55; }
+        } else if (e.atkKind === 'Jump') {
+          e.b.position.y = Math.sin(Math.min(1, e.t / 0.15) * Math.PI) * 1.7;
+        }
         if (e.t >= 0.15) { e.state = 'recover'; e.t = 0; }
       } else if (e.state === 'recover' && e.t >= st.recover) { e.state = 'pursue'; e.t = 0; }
     }
@@ -3754,6 +3932,13 @@ function tick() {
     TGT.shLx = -0.7; TGT.shRx = -0.7;
   }
   applyPose(1 - Math.exp(-(atkState === 'attack' ? 22 : 12) * dtH));
+  // --- анимация героя: готовый риг Prince (Gobkit)
+  if (heroPR && heroPR.ready) {
+    const want = dead ? 'Death' : atkState === 'attack' ? 'Attack' : hurtFlash > 0.4 ? 'Hit' : jumpY > 0.05 ? 'Run' : m > 0.55 ? 'Run' : m > 0.05 ? 'Walk' : 'Idle';
+    heroPlay(want, want === 'Attack' || want === 'Hit' || want === 'Death');
+    try { heroPR.mixer.update(dtH); } catch (err) { heroPR.ready = false; }
+    heroStickRigged();
+  }
   // пыль шагов
   if (m > 0.55 && !dead) {
     heroDustT += dtH;
@@ -3797,7 +3982,7 @@ function tick() {
   if (dead) {
     deathAnimT = Math.min(1, deathAnimT + dtRaw * 1.6);
     hero.visible = true;
-    hero.rotation.x = -(Math.PI / 2) * (1 - Math.pow(1 - deathAnimT, 3));
+    if (!heroPR || !heroPR.ready) hero.rotation.x = -(Math.PI / 2) * (1 - Math.pow(1 - deathAnimT, 3));
   } else {
     hero.rotation.x = 0;
   }
