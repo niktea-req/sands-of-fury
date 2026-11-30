@@ -162,7 +162,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v24.1 · скин-риг · пропорции референса</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v24.2 · пальцы · когти · детализация</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="bossbar" class="hud"><div id="bossname">ИФРИТ · СТРАЖ ПЕСКОВ</div><div id="bosstrack"><div id="bossfill"></div></div></div>
 <div id="combo" class="hud"></div>
@@ -2530,6 +2530,33 @@ let skinMesh = null;
       SFI.push(u[0], u[2], u[1]); SFI.push(u[0], u[3], u[2]);
     }
   }
+  function sCapsule(p0, p1, r0, r1, bone, col, rings) {
+    rings = rings || 3;
+    const d = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+    const bs = sBasis(d);
+    let prev = null;
+    for (let k = 0; k <= rings; k++) {
+      const t = k / rings;
+      const c = [p0[0] + d[0] * t, p0[1] + d[1] * t, p0[2] + d[2] * t];
+      const r = r0 + (r1 - r0) * t;
+      const ring = [];
+      for (let j = 0; j < 8; j++) {
+        const a = j / 8 * Math.PI * 2;
+        ring.push(sV(
+          c[0] + bs[0][0] * Math.cos(a) * r + bs[1][0] * Math.sin(a) * r,
+          c[1] + bs[0][1] * Math.cos(a) * r + bs[1][1] * Math.sin(a) * r,
+          c[2] + bs[0][2] * Math.cos(a) * r + bs[1][2] * Math.sin(a) * r,
+          bone, bone, 1, 0, col));
+      }
+      if (prev) {
+        for (let j = 0; j < 8; j++) {
+          const j2 = (j + 1) % 8;
+          SFI.push(prev[j], prev[j2], ring[j2]); SFI.push(prev[j], ring[j2], ring[j]);
+        }
+      }
+      prev = ring;
+    }
+  }
   // торс: профиль с талией и грудью, цвет: ремень / жилет / голая грудь
   const PROF = [
     [0.86, 0.17, 0.13], [0.98, 0.20, 0.15], [1.08, 0.165, 0.13], [1.22, 0.215, 0.15],
@@ -2555,7 +2582,7 @@ let skinMesh = null;
     for (let i = 0; i < PROF.length; i++) {
       const y = PROF[i][0], rx = PROF[i][1], rz = PROF[i][2];
       const w = torsoW(y);
-      const col = y > 1.56 ? CS : (y >= 1.03 && y <= 1.12 ? CB : CV);
+      const col = y > 1.56 ? CS : (y >= 1.03 && y <= 1.07 ? CB : (y > 1.07 && y <= 1.12 ? CR : CV));
       const ring = [];
       for (let j = 0; j < 12; j++) {
         const a = j / 12 * Math.PI * 2;
@@ -2576,6 +2603,9 @@ let skinMesh = null;
       sSphere([SPB.shR[0] + Math.cos(aa) * 0.13, 1.66, Math.sin(aa) * 0.09], 0.045, 'shR', 'shR', 1, 0, CD);
     }
     sTube(['chest', 'neck'], [0.062, 0.06], function () { return CS; }, 3);
+    // ремни крест-накрест на груди (кости chest — следуют наклону)
+    sCapsule([-0.22, 1.63, 0.155], [0.24, 1.42, 0.155], 0.03, 0.026, 'chest', CB);
+    sCapsule([0.22, 1.63, 0.155], [-0.24, 1.42, 0.155], 0.03, 0.026, 'chest', CB);
   })();
   (function buildLimbs() {
     sTube(['chest', 'shL', 'elL', 'handL'], [0.11, 0.105, 0.085, 0.07], function () { return CS; }, 4);
@@ -2586,12 +2616,50 @@ let skinMesh = null;
     // костяные наросты на демоническом предплечье
     sSphere([0.30, 1.22, 0.09], 0.05, 'elR', 'handR', 0.35, 0.65, [0.30, 0.55, 0.92]);
     sSphere([0.26, 1.14, -0.09], 0.045, 'elR', 'handR', 0.6, 0.4, CD);
-    sSphere([0.32, 1.3, 0.03], 0.04, 'elR', 'elR', 1, 0, CD);
-    // ноги
+    sSphere([0.34, 1.3, 0.03], 0.04, 'elR', 'elR', 1, 0, CD);
+    // массивный бицепс демо-руки + бицепс левой
+    sSphere([0.30, 1.44, 0.02], 0.125, 'shR', 'shR', 1, 0, CD, 6, 0.85);
+    sSphere([-0.30, 1.44, 0.02], 0.09, 'shL', 'shL', 1, 0, CS, 6, 0.85);
+    // локти-суставы (сглаживают изгиб)
+    sSphere([-0.30, 1.32, 0], 0.088, 'elL', 'elL', 1, 0, CS, 5);
+    sSphere([0.30, 1.32, 0], 0.128, 'elR', 'elR', 1, 0, CD, 5);
+    // ПАЛЬЦЫ левой руки: 4 пальца + большой, веером
+    const hx = SPB.handL[0], hy = SPB.handL[1] - 0.16, hz = SPB.handL[2];
+    for (let fi = 0; fi < 4; fi++) {
+      const dx = (fi - 1.5) * 0.021;
+      sCapsule([hx + dx, hy, hz - 0.012 * (1 - Math.abs(fi - 1.5))], [hx + dx * 1.35, hy - 0.075, hz + 0.012], 0.02, 0.015, 'handL', CS);
+    }
+    sCapsule([hx - 0.05, hy + 0.045, hz + 0.015], [hx - 0.075, hy + 0.012, hz + 0.03], 0.022, 0.017, 'handL', CS);
+    // КОГТИ демонической руки: 4 заострённых + большой
+    const rx = SPB.handR[0], ry = SPB.handR[1] - 0.175, rz = SPB.handR[2];
+    for (let ci = 0; ci < 4; ci++) {
+      const dx = (ci - 1.5) * 0.027;
+      sCapsule([rx + dx, ry, rz], [rx + dx * 0.6, ry - 0.1, rz + 0.012], 0.024, 0.004, 'handR', CD);
+    }
+    sCapsule([rx - 0.058, ry + 0.05, rz + 0.01], [rx - 0.09, ry + 0.01, rz + 0.035], 0.026, 0.005, 'handR', CD);
+    // когти-шипы на предплечье демо-руки
+    for (let si = 0; si < 3; si++) {
+      const aa = si * 2.1 + 0.6;
+      sCapsule([0.30 + Math.cos(aa) * 0.13, 1.24 - si * 0.06, Math.sin(aa) * 0.13],
+               [0.30 + Math.cos(aa) * 0.19, 1.19 - si * 0.06, Math.sin(aa) * 0.19], 0.02, 0.004, 'elR', CD);
+    }
+    // ноги: колени + икры
+    sSphere([-0.14, 0.60, 0], 0.108, 'kneeL', 'kneeL', 1, 0, CP, 5);
+    sSphere([0.14, 0.60, 0], 0.108, 'kneeR', 'kneeR', 1, 0, CP, 5);
+    sSphere([-0.14, 0.42, -0.025], 0.112, 'kneeL', 'footL', 0.7, 0.3, CP, 5, 0.85);
+    sSphere([0.14, 0.42, -0.025], 0.112, 'kneeR', 'footR', 0.7, 0.3, CP, 5, 0.85);
     sTube(['hips', 'hipL', 'kneeL', 'footL'], [0.16, 0.15, 0.115, 0.095], function () { return CP; }, 4);
     sTube(['hips', 'hipR', 'kneeR', 'footR'], [0.16, 0.15, 0.115, 0.095], function () { return CP; }, 4);
+    // сапоги: ступня + заострённый носок + подошва
     sBox([SPB.footL[0], SPB.footL[1] - 0.04, SPB.footL[2] + 0.05], [0.11, 0.09, 0.26], 'footL', CB);
     sBox([SPB.footR[0], SPB.footR[1] - 0.04, SPB.footR[2] + 0.05], [0.11, 0.09, 0.26], 'footR', CB);
+    sCapsule([SPB.footL[0], SPB.footL[1] - 0.02, SPB.footL[2] + 0.1], [SPB.footL[0], SPB.footL[1] - 0.06, SPB.footL[2] + 0.2], 0.068, 0.045, 'footL', CB);
+    sCapsule([SPB.footR[0], SPB.footR[1] - 0.02, SPB.footR[2] + 0.1], [SPB.footR[0], SPB.footR[1] - 0.06, SPB.footR[2] + 0.2], 0.068, 0.045, 'footR', CB);
+    sBox([SPB.footL[0], SPB.footL[1] - 0.095, SPB.footL[2] + 0.05], [0.125, 0.028, 0.3], 'footL', CB);
+    sBox([SPB.footR[0], SPB.footR[1] - 0.095, SPB.footR[2] + 0.05], [0.125, 0.028, 0.3], 'footR', CB);
+    // манжеты сапог
+    sSphere([-0.14, 0.52, 0.005], 0.098, 'kneeL', 'kneeL', 1, 0, CB, 5, 0.6);
+    sSphere([0.14, 0.52, 0.005], 0.098, 'kneeR', 'kneeR', 1, 0, CB, 5, 0.6);
   })();
   (function buildHead() {
     sSphere([SPB.head[0], SPB.head[1] + 0.02, SPB.head[2]], 0.12, 'head', 'head', 1, 0, CS, 7);
