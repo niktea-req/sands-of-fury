@@ -17,9 +17,10 @@ Content-Type: text/html
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>SANDS OF FURY — proto v7</title>
+<title>SANDS OF FURY — proto v7.1</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
+  #c { filter: saturate(1.14) contrast(1.06); }
   html, body {
     width:100%; height:100%; overflow:hidden; background:#1c1008;
     touch-action:none; -webkit-user-select:none; user-select:none;
@@ -152,7 +153,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v7 · свет и тени</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v7.1 · контрастный свет</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="combo" class="hud"></div>
 <div id="hpwrap" class="hud"><div id="hpbar"><div id="hpfill"></div></div><div id="wave">ВОЛНА 1</div></div>
@@ -219,8 +220,8 @@ document.addEventListener('gesturechange', function (e) { e.preventDefault(); })
 document.addEventListener('dblclick', function (e) { e.preventDefault(); });
 
 /* ============================== СВЕТ ============================== */
-scene.add(new THREE.HemisphereLight(0xbfe4f2, 0xd8a86a, 1.05));
-const sun = new THREE.DirectionalLight(0xfff2d8, 1.85);
+scene.add(new THREE.HemisphereLight(0xbfe4f2, 0xd8a86a, 0.62));
+const sun = new THREE.DirectionalLight(0xfff2d8, 2.05);
 sun.position.set(-6, 16, 4);
 scene.add(sun);
 // тени: одна карта от солнца, мягкие края
@@ -481,7 +482,8 @@ for (let i = 0; i < 4; i++) {
   pl.position.set(x, 2.1, z);
   scene.add(pl);
   plights.push(pl);
-  const fg = makeGlow(0xffb060, 3.2);
+  const fg = makeGlow(0xffb060, 4.2);
+  fg.material.opacity = 0.95;
   fg.position.set(x, 1.9, z);
   scene.add(fg);
   glows.push(fg);
@@ -525,10 +527,10 @@ scene.add(ash);
 const mists = [];
 for (let i = 0; i < 9; i++) {
   const mist = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, color: 0xf6e3c0, transparent: true, opacity: 0.1,
+    map: glowTex, color: 0xf6e3c0, transparent: true, opacity: 0.13,
     depthWrite: false
   }));
-  mist.scale.set(9, 3.2, 1);
+  mist.scale.set(10.5, 3.6, 1);
   mist.position.set(Math.cos(i / 9 * Math.PI * 2 + 0.3) * 15.5, 0.9, Math.sin(i / 9 * Math.PI * 2 + 0.3) * 15.5);
   scene.add(mist);
   mists.push(mist);
@@ -773,8 +775,8 @@ handGun.position.y = -0.28;
 handGun.visible = false;
 armL.elbow.add(handGun);
 // свечение демонической руки (пульсирует)
-const heroGlow = makeGlow(0x4488ff, 1.15);
-heroGlow.material.opacity = 0.15;
+const heroGlow = makeGlow(0x4488ff, 1.5);
+heroGlow.material.opacity = 0.22;
 heroGlow.position.y = -0.33;
 armR.elbow.add(heroGlow);
 
@@ -2021,8 +2023,8 @@ function spawnEnemy(type) {
   built.g.scale.setScalar(0.01);
   scene.add(built.g);
   built.g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  const eg = makeGlow(type === 'warden' ? 0x54c8ff : 0xff8a2a, 0.55);
-  eg.material.opacity = 0.5;
+  const eg = makeGlow(type === 'warden' ? 0x54c8ff : 0xff8a2a, 0.72);
+  eg.material.opacity = 0.8;
   eg.position.y = type === 'warden' ? 1.52 : type === 'crawler' ? 0.5 : 1.62;
   built.g.add(eg);
   const barY = type === 'warden' || type === 'shield' ? 2.15 : type === 'crawler' ? 1.15 : 2.05;
@@ -2409,7 +2411,7 @@ function tick() {
   const dg = 1 + demonFlash * 2.2;
   M.demonArm.emissiveIntensity = (0.45 + Math.sin(worldT * 3) * 0.15) * dg;
   M.demonHand.emissiveIntensity = (0.7 + Math.sin(worldT * 3.3) * 0.25) * dg;
-  heroGlow.material.opacity = 0.15 + Math.sin(worldT * 3) * 0.05 + demonFlash * 0.5;
+  heroGlow.material.opacity = 0.22 + Math.sin(worldT * 3) * 0.06 + demonFlash * 0.55;
   const sway = Math.sin(worldT * 2.1) * 0.06 + m * 0.22;
   coatTail.rotation.x = -sway;
   coatFrontL.rotation.x = sway * 0.5;
@@ -2459,13 +2461,13 @@ function tick() {
     const f2 = 0.9 + Math.sin(worldT * 11 + i * 2.3) * 0.08 + Math.sin(worldT * 23.7 + i) * 0.05;
     flames[i].scale.set(1 + (f2 - 0.9) * 0.6, f2, 1 + (f2 - 0.9) * 0.6);
     plights[i].intensity = 34 * f2;
-    if (glows[i]) glows[i].scale.setScalar(3.2 * (0.85 + (f2 - 0.9) * 1.2));
+    if (glows[i]) glows[i].scale.setScalar(4.2 * (0.85 + (f2 - 0.9) * 1.4));
   }
   for (let mi = 0; mi < mists.length; mi++) {
     const ma = mi / mists.length * Math.PI * 2 + 0.3 + worldT * 0.012;
     mists[mi].position.x = Math.cos(ma) * 15.5;
     mists[mi].position.z = Math.sin(ma) * 15.5;
-    mists[mi].material.opacity = 0.09 + Math.sin(worldT * 0.4 + mi * 1.7) * 0.03;
+    mists[mi].material.opacity = 0.13 + Math.sin(worldT * 0.4 + mi * 1.7) * 0.04;
   }
 
   // --- комбо-таймер
