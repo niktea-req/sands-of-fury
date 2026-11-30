@@ -17,7 +17,7 @@ Content-Type: text/html
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>SANDS OF FURY — proto v10</title>
+<title>SANDS OF FURY — proto v10.1</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   #c { filter: saturate(1.14) contrast(1.06); }
@@ -153,7 +153,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v10 · скелетный голем</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v10.1 · скелетный голем</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="combo" class="hud"></div>
 <div id="hpwrap" class="hud"><div id="hpbar"><div id="hpfill"></div></div><div id="wave">ВОЛНА 1</div></div>
@@ -2107,7 +2107,11 @@ const golemLib = { ready: false, model: null, anims: null };
 
 function golemPlay(e, name, once) {
   const next = e.act && e.act[name];
-  if (!next || e.curAct === next) return;
+  if (!next) return;
+  if (e.curAct === next) {
+    if (once) next.reset().play();
+    return;
+  }
   if (e.curAct) e.curAct.fadeOut(0.18);
   next.reset();
   if (once) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
@@ -2179,7 +2183,8 @@ function spawnEnemy(type) {
     type: type, st: st, g: built.g, b: built.b, extra: built, bar: makeEnemyBar(built.g, barY, barW),
     hp: st.hp, maxHp: st.hp, alive: true,
     state: 'spawn', t: 0, face: 0, walk: Math.random() * 6,
-    vel: new THREE.Vector3(), shakeT: 0, spawnT: 0, blockT: 0, shieldBrk: false
+    vel: new THREE.Vector3(), shakeT: 0, spawnT: 0, blockT: 0, shieldBrk: false,
+    mixer: built.mixer || null, act: built.act || null, curAct: null, golemSt: ''
   };
   enemies.push(e);
   drawEnemyHp(e);
@@ -2267,7 +2272,10 @@ function updateEnemies(dt) {
       if (e.state === 'spawn') e.state = 'pursue';
       if (e.type === 'golem') {
         const want = e.state === 'pursue' ? 'Walking' : (e.state === 'wind' || e.state === 'strike') ? 'Punch' : 'Idle';
-        golemPlay(e, want, want === 'Punch');
+        if (want === 'Punch') {
+          if (e.golemSt !== 'Punch') golemPlay(e, 'Punch', true);
+        } else if (want !== e.golemSt) golemPlay(e, want, false);
+        e.golemSt = want;
         if (e.mixer) e.mixer.update(dt);
       }
       if (e.state === 'pursue') {
@@ -2283,7 +2291,10 @@ function updateEnemies(dt) {
       if (e.state === 'spawn') e.state = 'pursue';
       if (e.type === 'golem') {
         const want = e.state === 'pursue' ? 'Walking' : (e.state === 'wind' || e.state === 'strike') ? 'Punch' : 'Idle';
-        golemPlay(e, want, want === 'Punch');
+        if (want === 'Punch') {
+          if (e.golemSt !== 'Punch') golemPlay(e, 'Punch', true);
+        } else if (want !== e.golemSt) golemPlay(e, want, false);
+        e.golemSt = want;
         if (e.mixer) e.mixer.update(dt);
       }
       if (e.state === 'pursue') {
