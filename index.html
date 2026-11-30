@@ -17,7 +17,7 @@ Content-Type: text/html
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>SANDS OF FURY — proto v21</title>
+<title>SANDS OF FURY — proto v24</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   #c { filter: saturate(1.14) contrast(1.06); }
@@ -162,7 +162,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v21 · свои модели и движения</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v24 · скин-риг героя</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="bossbar" class="hud"><div id="bossname">ИФРИТ · СТРАЖ ПЕСКОВ</div><div id="bosstrack"><div id="bossfill"></div></div></div>
 <div id="combo" class="hud"></div>
@@ -1183,6 +1183,40 @@ for (let i = 0; i < 4; i++) {
   godRays.push(ray);
 }
 
+// ===================== ОБЪЁМНЫЙ СВЕТ (v23) =====================
+function volMat(color, flip) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { uT: { value: 0 }, uC: { value: new THREE.Color(color) }, uF: { value: flip || 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader:
+      'varying vec2 vUv; uniform float uT; uniform vec3 uC; uniform float uF;' +
+      'void main(){' +
+      ' float edge = 1.0 - abs(vUv.x - 0.5) * 2.0;' +
+      ' float base = mix(pow(1.0 - vUv.y, 1.8), pow(vUv.y, 1.4), uF);' +
+      ' float a = pow(edge, 1.6) * base * 0.5;' +
+      ' a *= 0.85 + 0.15 * sin(uT * 2.6 + vUv.x * 9.0) * sin(uT * 1.7 + vUv.y * 5.0);' +
+      ' gl_FragColor = vec4(uC, a); }'
+  });
+}
+// световые столбы от огненных чаш
+const volBeams = [];
+for (let i = 0; i < 4; i++) {
+  const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+  const x = Math.cos(a) * 16, z = Math.sin(a) * 16;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 1.7, 7.5, 14, 1, true), volMat(0xffb873, 0));
+  beam.position.set(x, 4.5, z);
+  scene.add(beam);
+  volBeams.push(beam);
+}
+// главный светопад от солнца над ареной
+const sunBeam = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 7.5, 16, 18, 1, true), volMat(0xffe4b0, 1));
+sunBeam.position.set(-4, 8.5, 2.6);
+sunBeam.rotation.z = 0.18;
+sunBeam.rotation.x = -0.12;
+scene.add(sunBeam);
+volBeams.push(sunBeam);
+
 // золотая пыль в воздухе
 const DUST_N = 140;
 const dustGeo = new THREE.BufferGeometry();
@@ -1216,7 +1250,112 @@ for (let i = 0; i < 6; i++) {
     r: 23 + i * 2.1, h: 9.5 + i * 1.15, sp: 0.055 + (i % 3) * 0.021, ph: i * 1.05
   });
 }
+/* ============================== АТМОСФЕРА v22: облака, пальмы, вихри ============================== */
+// пушистые облака: сплюснутые глоу-спрайты с дрейфом
+const clouds = [];
+for (let i = 0; i < 8; i++) {
+  const cl = makeGlow(0xfff8ea, 7 + Math.random() * 6);
+  cl.material.opacity = 0.3 + Math.random() * 0.16;
+  cl.material.depthWrite = false;
+  cl.scale.set(9 + Math.random() * 7, 2.4 + Math.random() * 1.6, 1);
+  const a = Math.random() * Math.PI * 2, r = 26 + Math.random() * 22;
+  cl.position.set(Math.cos(a) * r, 13 + Math.random() * 9, Math.sin(a) * r);
+  cl.userData.v = 0.3 + Math.random() * 0.35;
+  scene.add(cl);
+  clouds.push(cl);
+}
+// финиковые пальмы за ареной
+const palms = [];
+function buildPalm(x, z) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  const trunkM = new THREE.MeshToonMaterial({ color: 0x8a6a48, gradientMap: toonGrad });
+  const leafM = new THREE.MeshToonMaterial({ color: 0x5f8f4a, gradientMap: toonGrad, side: THREE.DoubleSide });
+  let base = g, lean = 0.07;
+  for (let i = 0; i < 4; i++) {
+    const holder = new THREE.Group();
+    holder.position.set(0, i === 0 ? 0 : 1.12, 0);
+    holder.rotation.z = lean;
+    base.add(holder);
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.11 - i * 0.012, 0.14 - i * 0.012, 1.15, 6), trunkM);
+    seg.position.y = 0.56;
+    holder.add(seg);
+    base = holder;
+    lean = 0.055;
+  }
+  // крона: 7 изогнутых листьев
+  const crown = new THREE.Group();
+  crown.position.set(0, 0.38, 0);
+  base.add(crown);
+  const leaves = [];
+  for (let i = 0; i < 7; i++) {
+    const geo = new THREE.PlaneGeometry(0.34, 1.75, 1, 5);
+    const pos = geo.attributes.position;
+    for (let v = 0; v < pos.count; v++) {
+      const t = (pos.getY(v) + 0.875) / 1.75;
+      pos.setZ(v, -t * t * 0.85);
+      pos.setX(v, pos.getX(v) * (0.35 + t * 0.65));
+    }
+    geo.computeVertexNormals();
+    const leaf = new THREE.Mesh(geo, leafM);
+    leaf.position.y = 0.5;
+    leaf.rotation.y = (i / 7) * Math.PI * 2;
+    leaf.rotation.x = 1.05;
+    crown.add(leaf);
+    leaves.push(leaf);
+  }
+  const ph = Math.random() * 6;
+  scene.add(g);
+  palms.push({ g: g, crown: crown, ph: ph });
+  return g;
+}
+for (let i = 0; i < 8; i++) {
+  const a = (i / 8) * Math.PI * 2 + 0.42;
+  buildPalm(Math.cos(a) * 24.5, Math.sin(a) * 24.5);
+}
+// песчаные вихри: бродящие спирали лент
+const whirls = [];
+for (let i = 0; i < 3; i++) {
+  const wg = new THREE.Group();
+  for (let j = 0; j < 12; j++) {
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 1.15),
+      new THREE.MeshBasicMaterial({ color: 0xd9c08c, transparent: true, opacity: 0.15, side: THREE.DoubleSide, depthWrite: false }));
+    const t = j / 12;
+    band.position.set(Math.cos(t * Math.PI * 4) * (0.35 + t * 0.75), 0.15 + t * 1.9, Math.sin(t * Math.PI * 4) * (0.35 + t * 0.75));
+    band.rotation.y = t * Math.PI * 4;
+    wg.add(band);
+  }
+  const a = (i / 3) * Math.PI * 2 + 1.1;
+  wg.position.set(Math.cos(a) * 11, 0, Math.sin(a) * 11);
+  wg.userData = { ph: i * 2.1, sp: 1.9 + i * 0.35 };
+  scene.add(wg);
+  whirls.push(wg);
+}
+
 function updateAtmosphere(dt) {
+  // мерцание объёмного света
+  for (let i = 0; i < volBeams.length; i++) {
+    volBeams[i].material.uniforms.uT.value = worldT;
+  }
+  // дрейф облаков
+  for (let i = 0; i < clouds.length; i++) {
+    const cl = clouds[i];
+    cl.position.x += dt * cl.userData.v;
+    if (cl.position.x > 52) cl.position.x = -52;
+  }
+  // качание листвы пальм
+  for (let i = 0; i < palms.length; i++) {
+    const p = palms[i];
+    p.crown.rotation.z = Math.sin(worldT * 1.15 + p.ph) * 0.045;
+    p.crown.rotation.x = Math.cos(worldT * 0.85 + p.ph * 1.3) * 0.04;
+  }
+  // вихри: вращение и бродяжничество
+  for (let i = 0; i < whirls.length; i++) {
+    const w = whirls[i];
+    w.rotation.y += dt * w.userData.sp;
+    w.position.x = Math.cos(w.userData.ph + worldT * 0.11) * 11;
+    w.position.z = Math.sin(w.userData.ph + worldT * 0.11) * 11;
+  }
   // пульс лучей
   for (let i = 0; i < godRays.length; i++) {
     godRays[i].material.opacity = 0.1 + Math.sin(worldT * 0.7 + i * 1.4) * 0.045;
@@ -2272,10 +2411,244 @@ function applyPose(k) {
   legR.hip.rotation.x += (TGT.hipRx - legR.hip.rotation.x) * k;
   legL.knee.rotation.x += (TGT.kneeL - legL.knee.rotation.x) * k;
   legR.knee.rotation.x += (TGT.kneeR - legR.knee.rotation.x) * k;
+  applySkinPose(k);
 }
 
 /* ============================== ГЕРОЙ v21 — СВОЯ КОДОВАЯ МОДЕЛЬ ============================== */
 let heroDustT = 0;
+/* ============================== СКИН-РИГ ГЕРОЯ v24 ============================== */
+const SKINB = {}, skinBones = [];
+let skinMesh = null;
+(function buildSkinHero() {
+  const IDX = { root: 0, hips: 1, spine: 2, chest: 3, neck: 4, head: 5, shL: 6, elL: 7, handL: 8, shR: 9, elR: 10, handR: 11, hipL: 12, kneeL: 13, footL: 14, hipR: 15, kneeR: 16, footR: 17 };
+  const SPB = {
+    root: [0, 0.06, 0], hips: [0, 1.08, 0], spine: [0, 1.24, 0], chest: [0, 1.48, 0], neck: [0, 1.68, 0], head: [0, 1.84, 0],
+    shL: [-0.26, 1.62, 0], elL: [-0.26, 1.32, 0], handL: [-0.26, 1.04, 0],
+    shR: [0.26, 1.62, 0], elR: [0.26, 1.32, 0], handR: [0.26, 1.04, 0],
+    hipL: [-0.14, 1.04, 0], kneeL: [-0.14, 0.58, 0], footL: [-0.14, 0.10, 0],
+    hipR: [0.14, 1.04, 0], kneeR: [0.14, 0.58, 0], footR: [0.14, 0.10, 0]
+  };
+  const DEFS = [
+    ['root', null, [0, 0.06, 0]], ['hips', 'root', [0, 1.02, 0]], ['spine', 'hips', [0, 0.16, 0]],
+    ['chest', 'spine', [0, 0.24, 0]], ['neck', 'chest', [0, 0.2, 0]], ['head', 'neck', [0, 0.16, 0]],
+    ['shL', 'chest', [-0.26, 0.14, 0]], ['elL', 'shL', [0, -0.3, 0]], ['handL', 'elL', [0, -0.28, 0]],
+    ['shR', 'chest', [0.26, 0.14, 0]], ['elR', 'shR', [0, -0.3, 0]], ['handR', 'elR', [0, -0.28, 0]],
+    ['hipL', 'hips', [-0.14, -0.04, 0]], ['kneeL', 'hipL', [0, -0.46, 0]], ['footL', 'kneeL', [0, -0.48, 0]],
+    ['hipR', 'hips', [0.14, -0.04, 0]], ['kneeR', 'hipR', [0, -0.46, 0]], ['footR', 'kneeR', [0, -0.48, 0]]
+  ];
+  for (let i = 0; i < DEFS.length; i++) {
+    const bone = new THREE.Bone();
+    bone.name = 'sk_' + DEFS[i][0];
+    bone.position.set(DEFS[i][2][0], DEFS[i][2][1], DEFS[i][2][2]);
+    SKINB[DEFS[i][0]] = bone;
+    skinBones.push(bone);
+    if (DEFS[i][1]) SKINB[DEFS[i][1]].add(bone);
+  }
+  // цвета вершин
+  const CS = [0.91, 0.72, 0.54], CV = [0.42, 0.29, 0.19], CP = [0.32, 0.25, 0.17],
+    CB = [0.30, 0.20, 0.13], CD = [0.20, 0.16, 0.26], CR = [0.72, 0.16, 0.14],
+    CL = [0.93, 0.91, 0.87], CF = [0.23, 0.45, 0.68];
+  const SV = [], SI = [], SW = [], SC = [], SFI = [];
+  function sV(x, y, z, b1, b2, w1, w2, col) {
+    SV.push(x, y, z);
+    SI.push(IDX[b1], IDX[b2], 0, 0);
+    SW.push(w1, w2, 0, 0);
+    SC.push(col[0], col[1], col[2]);
+    return SV.length / 3 - 1;
+  }
+  function sBasis(d) {
+    const L = Math.hypot(d[0], d[1], d[2]) || 1;
+    const dx = d[0] / L, dy = d[1] / L, dz = d[2] / L;
+    let ux = 0, uy = 1, uz = 0;
+    if (Math.abs(dy) > 0.95) { ux = 1; uy = 0; uz = 0; }
+    let xx = uy * dz - uz * dy, xy = uz * dx - ux * dz, xz = ux * dy - uy * dx;
+    const xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
+    const zx = dy * xz - dz * xy, zy = dz * xx - dx * xz, zz = dx * xy - dy * xx;
+    return [[xx, xy, xz], [zx, zy, zz]];
+  }
+  function sTube(chain, radii, colFn, rings) {
+    let prev = null;
+    for (let si = 0; si < chain.length - 1; si++) {
+      const b1 = chain[si], b2 = chain[si + 1];
+      const p1 = SPB[b1], p2 = SPB[b2];
+      const d = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
+      const bs = sBasis(d);
+      for (let k = 0; k <= rings; k++) {
+        const t = k / rings;
+        const c = [p1[0] + d[0] * t, p1[1] + d[1] * t, p1[2] + d[2] * t];
+        const r = radii[si] + (radii[si + 1] - radii[si]) * t;
+        const col = colFn(c[1]);
+        const ring = [];
+        for (let j = 0; j < 10; j++) {
+          const a = j / 10 * Math.PI * 2;
+          ring.push(sV(
+            c[0] + bs[0][0] * Math.cos(a) * r + bs[1][0] * Math.sin(a) * r,
+            c[1] + bs[0][1] * Math.cos(a) * r + bs[1][1] * Math.sin(a) * r,
+            c[2] + bs[0][2] * Math.cos(a) * r + bs[1][2] * Math.sin(a) * r,
+            b1, b2, 1 - t, t, col));
+        }
+        if (prev) {
+          for (let j = 0; j < 10; j++) {
+            const j2 = (j + 1) % 10;
+            SFI.push(prev[j], prev[j2], ring[j2]); SFI.push(prev[j], ring[j2], ring[j]);
+          }
+        }
+        prev = ring;
+      }
+    }
+  }
+  function sSphere(center, r, b1, b2, w1, w2, col, rings, squish) {
+    squish = squish || 1; rings = rings || 6;
+    let prev = null;
+    for (let k = 0; k <= rings; k++) {
+      const t = k / rings;
+      const phi = (t - 0.5) * Math.PI;
+      const y = center[1] + r * Math.sin(phi) * squish;
+      const rr = r * Math.cos(phi);
+      const ring = [];
+      for (let j = 0; j < 10; j++) {
+        const a = j / 10 * Math.PI * 2;
+        ring.push(sV(center[0] + Math.cos(a) * rr, y, center[2] + Math.sin(a) * rr, b1, b2, w1, w2, col));
+      }
+      if (prev) {
+        for (let j = 0; j < 10; j++) {
+          const j2 = (j + 1) % 10;
+          SFI.push(prev[j], prev[j2], ring[j2]); SFI.push(prev[j], ring[j2], ring[j]);
+        }
+      }
+      prev = ring;
+    }
+  }
+  function sBox(center, size, b, col) {
+    const cx = center[0], cy = center[1], cz = center[2], sx = size[0] / 2, sy = size[1] / 2, sz = size[2] / 2;
+    const pts = [];
+    for (let dz = -1; dz <= 1; dz += 2) for (let dy = -1; dy <= 1; dy += 2) for (let dx = -1; dx <= 1; dx += 2)
+      pts.push(sV(cx + dx * sx, cy + dy * sy, cz + dz * sz, b, b, 1, 0, col));
+    const quads = [[0, 1, 3, 2], [4, 5, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4], [2, 3, 7, 6]];
+    for (let q = 0; q < quads.length; q++) {
+      const u = quads[q];
+      SFI.push(u[0], u[2], u[1]); SFI.push(u[0], u[3], u[2]);
+    }
+  }
+  // торс: профиль с талией и грудью, цвет: ремень / жилет / голая грудь
+  const PROF = [
+    [0.86, 0.17, 0.13], [0.98, 0.19, 0.14], [1.08, 0.16, 0.125], [1.22, 0.20, 0.145],
+    [1.36, 0.235, 0.16], [1.48, 0.25, 0.165], [1.58, 0.22, 0.15], [1.68, 0.13, 0.12]
+  ];
+  const TW = [
+    [0.86, 'hips', 1.0, 'spine', 0.0], [0.98, 'hips', 0.75, 'spine', 0.25], [1.08, 'hips', 0.45, 'spine', 0.55],
+    [1.22, 'spine', 0.3, 'chest', 0.7], [1.36, 'spine', 0.0, 'chest', 1.0], [1.48, 'spine', 0.0, 'chest', 1.0],
+    [1.58, 'chest', 0.75, 'neck', 0.25], [1.68, 'chest', 0.4, 'neck', 0.6]
+  ];
+  function torsoW(y) {
+    for (let i = 0; i < TW.length - 1; i++) {
+      const a = TW[i], b = TW[i + 1];
+      if (y >= a[0] && y <= b[0]) {
+        const t = (y - a[0]) / (b[0] - a[0]);
+        return [a[1], b[1], a[2] + (b[2] - a[2]) * t, a[4] + (b[4] - a[4]) * t];
+      }
+    }
+    return [TW[TW.length - 1][1], TW[TW.length - 1][3], TW[TW.length - 1][2], TW[TW.length - 1][4]];
+  }
+  (function buildTorso() {
+    const rings = [];
+    for (let i = 0; i < PROF.length; i++) {
+      const y = PROF[i][0], rx = PROF[i][1], rz = PROF[i][2];
+      const w = torsoW(y);
+      const col = y > 1.56 ? CS : (y >= 1.03 && y <= 1.12 ? CB : CV);
+      const ring = [];
+      for (let j = 0; j < 12; j++) {
+        const a = j / 12 * Math.PI * 2;
+        ring.push(sV(Math.cos(a) * rx, y, Math.sin(a) * rz, w[0], w[1], w[2], w[3], col));
+      }
+      rings.push(ring);
+    }
+    for (let k = 0; k < rings.length - 1; k++)
+      for (let j = 0; j < 12; j++) {
+        const j2 = (j + 1) % 12;
+        SFI.push(rings[k][j], rings[k][j2], rings[k + 1][j2]);
+        SFI.push(rings[k][j], rings[k + 1][j2], rings[k + 1][j]);
+      }
+    sSphere([SPB.shL[0], 1.64, SPB.shL[2]], 0.115, 'chest', 'chest', 1, 0, CV);
+    sSphere([SPB.shR[0], 1.64, SPB.shR[2]], 0.14, 'chest', 'chest', 1, 0, CD);
+    for (let si = 0; si < 3; si++) {
+      const aa = 0.5 + si * 0.55;
+      sSphere([SPB.shR[0] + Math.cos(aa) * 0.13, 1.66, Math.sin(aa) * 0.09], 0.045, 'shR', 'shR', 1, 0, CD);
+    }
+    sTube(['chest', 'neck'], [0.062, 0.06], function () { return CS; }, 3);
+  })();
+  (function buildLimbs() {
+    sTube(['chest', 'shL', 'elL', 'handL'], [0.11, 0.105, 0.085, 0.07], function () { return CS; }, 4);
+    // демоническая рука — МАССИВНАЯ версия
+    sTube(['chest', 'shR', 'elR', 'handR'], [0.14, 0.13, 0.145, 0.12], function () { return CD; }, 4);
+    sBox([SPB.handL[0], SPB.handL[1] - 0.075, SPB.handL[2]], [0.085, 0.15, 0.09], 'handL', CS);
+    sBox([SPB.handR[0], SPB.handR[1] - 0.08, SPB.handR[2]], [0.115, 0.17, 0.115], 'handR', CD);
+    // костяные наросты на демоническом предплечье
+    sSphere([0.26, 1.22, 0.09], 0.05, 'elR', 'handR', 0.35, 0.65, CD);
+    sSphere([0.26, 1.14, -0.09], 0.045, 'elR', 'handR', 0.6, 0.4, CD);
+    sSphere([0.32, 1.3, 0.03], 0.04, 'elR', 'elR', 1, 0, CD);
+    // ноги
+    sTube(['hips', 'hipL', 'kneeL', 'footL'], [0.16, 0.15, 0.115, 0.095], function () { return CP; }, 4);
+    sTube(['hips', 'hipR', 'kneeR', 'footR'], [0.16, 0.15, 0.115, 0.095], function () { return CP; }, 4);
+    sBox([SPB.footL[0], SPB.footL[1] - 0.04, SPB.footL[2] + 0.05], [0.11, 0.09, 0.26], 'footL', CB);
+    sBox([SPB.footR[0], SPB.footR[1] - 0.04, SPB.footR[2] + 0.05], [0.11, 0.09, 0.26], 'footR', CB);
+  })();
+  (function buildHead() {
+    sSphere([SPB.head[0], SPB.head[1] + 0.02, SPB.head[2]], 0.12, 'head', 'head', 1, 0, CS, 7);
+    sSphere([SPB.head[0], SPB.head[1] + 0.065, SPB.head[2]], 0.125, 'head', 'head', 1, 0, CL, 6, 0.75);
+    sBox([0, 1.905, 0.1], [0.17, 0.05, 0.06], 'head', CR);
+  })();
+  (function buildScarf() {
+    sSphere([0, 1.69, 0.02], 0.10, 'neck', 'chest', 0.6, 0.4, CF, 5, 0.35);
+  })();
+  // сборка SkinnedMesh
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(SV, 3));
+  sg.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4));
+  sg.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4));
+  sg.setAttribute('color', new THREE.Float32BufferAttribute(SC, 3));
+  sg.setIndex(SFI);
+  sg.computeVertexNormals();
+  const skinMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonGrad });
+  skinMesh = new THREE.SkinnedMesh(sg, skinMat);
+  skinMesh.add(skinBones[0]);
+  skinMesh.updateMatrixWorld(true);
+  skinMesh.bind(new THREE.Skeleton(skinBones));
+  skinMesh.frustumCulled = false;
+  skinMesh.castShadow = true;
+  skinMesh.receiveShadow = true;
+  skinMesh.scale.setScalar(0.95);
+  hero.add(skinMesh);
+  // пропы и шарф — на кости
+  SKINB.handL.add(handSword); handSword.position.set(0, 0.03, 0.02); handSword.rotation.set(0, 0, 0);
+  SKINB.handL.add(handGun); handGun.position.set(0, 0.05, 0.03);
+  SKINB.chest.add(backSword); backSword.position.set(0.09, 0.06, -0.18);
+  SKINB.elR.add(heroGlow); heroGlow.position.set(0, -0.15, 0);
+  SKINB.spine.add(coatTail); coatTail.position.set(0, -0.17, -0.1);
+  for (let i = 0; i < scarfTails.length; i++) {
+    SKINB.head.add(scarfTails[i]);
+    scarfTails[i].position.y -= 0.1;
+  }
+  body.visible = false;
+})();
+function applySkinPose(k) {
+  SKINB.shL.rotation.x += (TGT.shLx - SKINB.shL.rotation.x) * k;
+  SKINB.shL.rotation.z += (TGT.shLz - SKINB.shL.rotation.z) * k;
+  SKINB.elL.rotation.x += (TGT.elL - SKINB.elL.rotation.x) * k;
+  SKINB.shR.rotation.x += (TGT.shRx - SKINB.shR.rotation.x) * k;
+  SKINB.shR.rotation.z += (TGT.shRz - SKINB.shR.rotation.z) * k;
+  SKINB.elR.rotation.x += (TGT.elR - SKINB.elR.rotation.x) * k;
+  SKINB.spine.rotation.x += (TGT.torX * 0.5 - SKINB.spine.rotation.x) * k;
+  SKINB.chest.rotation.x += (TGT.torX * 0.5 - SKINB.chest.rotation.x) * k;
+  SKINB.chest.rotation.y += (TGT.torY - SKINB.chest.rotation.y) * k;
+  SKINB.head.rotation.x += (TGT.headX - SKINB.head.rotation.x) * k;
+  SKINB.head.rotation.y += (TGT.headY - SKINB.head.rotation.y) * k;
+  SKINB.hipL.rotation.x += (TGT.hipLx - SKINB.hipL.rotation.x) * k;
+  SKINB.hipR.rotation.x += (TGT.hipRx - SKINB.hipR.rotation.x) * k;
+  SKINB.kneeL.rotation.x += (TGT.kneeL - SKINB.kneeL.rotation.x) * k;
+  SKINB.kneeR.rotation.x += (TGT.kneeR - SKINB.kneeR.rotation.x) * k;
+}
+
 /* ============================== ВРАГИ ============================== */
 const EG = {
   torso: new THREE.BoxGeometry(0.5, 0.62, 0.32),
