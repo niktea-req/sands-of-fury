@@ -17,7 +17,7 @@ Content-Type: text/html
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>SANDS OF FURY — proto v11.1</title>
+<title>SANDS OF FURY — proto v12</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   #c { filter: saturate(1.14) contrast(1.06); }
@@ -162,7 +162,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v11.1 · Ифрит, страж песков</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v12 · скелетный герой</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="bossbar" class="hud"><div id="bossname">ИФРИТ · СТРАЖ ПЕСКОВ</div><div id="bosstrack"><div id="bossfill"></div></div></div>
 <div id="combo" class="hud"></div>
@@ -870,6 +870,82 @@ const heroGlow = makeGlow(0x4488ff, 1.5);
 heroGlow.material.opacity = 0.17;
 heroGlow.position.y = -0.33;
 armR.elbow.add(heroGlow);
+
+/* ============================== СКЕЛЕТНЫЙ ГЕРОЙ ============================== */
+let heroSk = null, heroMixer = null, heroAct = null, heroCur = null, heroAnimBroken = false;
+const HERO_PAL = { main: 0x2b4a86, grey: 0x1e3355, black: 0x141c28 };
+function buildHeroGltf() {
+  if (!golemLib.ready || heroSk) return;
+  try {
+    const model = cloneSkeleton(golemLib.model);
+    model.traverse(function (o) {
+      if (o.isMesh && o.material) {
+        const name = (Array.isArray(o.material) ? o.material[0].name : o.material.name) || '';
+        const c = name === 'Grey' ? HERO_PAL.grey : name === 'Black' ? HERO_PAL.black : HERO_PAL.main;
+        const nm = new THREE.MeshToonMaterial({ color: c, gradientMap: toonGrad });
+        o.material = Array.isArray(o.material) ? [nm] : nm;
+      }
+    });
+    model.updateMatrixWorld(true);
+    let minY = Infinity, maxY = -Infinity;
+    const tmp = new THREE.Vector3();
+    model.traverse(function (o) {
+      if (o.isSkinnedMesh && o.geometry && o.geometry.attributes.position) {
+        const p = o.geometry.attributes.position;
+        for (let i = 0; i < p.count; i += 5) {
+          o.getVertexPosition(i, tmp);
+          tmp.applyMatrix4(o.matrixWorld);
+          if (tmp.y < minY) minY = tmp.y;
+          if (tmp.y > maxY) maxY = tmp.y;
+        }
+      }
+    });
+    if (!isFinite(minY)) { minY = 0; maxY = 2.6; }
+    const h = Math.max(0.2, maxY - minY);
+    const k = 1.85 / h;
+    model.scale.setScalar(k);
+    model.position.y = -minY * k;
+    // канон: меч и пистолет — в ЛЕВОЙ руке, демоническое свечение — на правой
+    let palmL = null, palmR = null, boneT = null;
+    model.traverse(function (o) {
+      if (o.isBone) {
+        if (o.name === 'Palm2.L') palmL = o;
+        if (o.name === 'Palm2.R') palmR = o;
+        if (o.name === 'Torso') boneT = o;
+      }
+    });
+    if (palmL) { armL.elbow.remove(handSword); handSword.position.set(0, -0.13, 0); palmL.add(handSword); }
+    if (palmL) { armL.elbow.remove(handGun); handGun.position.set(0, -0.15, 0.03); palmL.add(handGun); }
+    if (boneT) { torso.remove(backSword); backSword.position.set(0.09, 0.16, -0.2); boneT.add(backSword); }
+    if (palmR) { armR.elbow.remove(heroGlow); heroGlow.position.set(0, -0.06, 0); palmR.add(heroGlow); }
+    body.visible = false; // процедурный герой — фоллбек, если модель сломается
+    hero.add(model);
+    heroSk = model;
+    heroMixer = new THREE.AnimationMixer(model);
+    heroAct = {};
+    (golemLib.anims || []).forEach(function (c) { heroAct[c.name] = heroMixer.clipAction(c); });
+  } catch (err) {
+    heroSk = null;
+    body.visible = true;
+  }
+}
+function heroPlay(name, once) {
+  if (!heroMixer || heroAnimBroken) return;
+  const next = heroAct && heroAct[name];
+  if (!next) return;
+  try {
+    if (heroCur === next) {
+      if (once) next.reset().play();
+      return;
+    }
+    if (heroCur) heroCur.fadeOut(0.16);
+    next.reset();
+    if (once) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; }
+    else next.setLoop(THREE.LoopRepeat, Infinity);
+    next.fadeIn(0.16).play();
+    heroCur = next;
+  } catch (err) { heroAnimBroken = true; }
+}
 
 // маркер прицела для пистолета
 const aimRing = new THREE.Mesh(
@@ -2114,6 +2190,7 @@ const golemLib = { ready: false, model: null, anims: null };
       golemLib.model = gltf.scene;
       golemLib.anims = gltf.animations;
       golemLib.ready = true;
+      buildHeroGltf();
     }, function () {});
   } catch (err) {}
 })();
@@ -2353,6 +2430,14 @@ function updateEnemies(dt) {
         if (e.type === 'shade') { e.extra.shL.rotation.x = 0.9; e.extra.shR.rotation.x = 0.9; }
         else if (e.type === 'crawler') { e.extra.c1.rotation.x = -Math.PI / 2 + 1.1; e.extra.c2.rotation.x = -Math.PI / 2 + 1.1; }
         else if (e.type === 'shield') { e.extra.shield.rotation.x = -0.5; }
+        if ((e.type === 'golem' || e.type === 'boss') && e.atkKind !== 'Jump') {
+          const wx = S.pos.x - e.g.position.x, wz = S.pos.z - e.g.position.z;
+          const wd = Math.max(0.001, Math.hypot(wx, wz));
+          if (wd > st.range * 0.65 && wd < st.range + 2.2) {
+            e.g.position.x += wx / wd * st.spd * 0.38 * dt;
+            e.g.position.z += wz / wd * st.spd * 0.38 * dt;
+          }
+        }
         if (e.t >= st.wind) {
           e.state = 'strike'; e.t = 0;
           if (e.type === 'boss' && e.atkKind === 'Jump') {
@@ -2362,8 +2447,11 @@ function updateEnemies(dt) {
             const adx = S.pos.x - e.g.position.x, adz = S.pos.z - e.g.position.z;
             const ad = Math.max(0.001, Math.hypot(adx, adz));
             if (ad < 3.6 && jumpY < 0.6) damageHero(st.dmg, adx / ad, adz / ad, e);
-          } else if (dist < st.range + 0.7 && jumpY < 0.6) {
-            damageHero(st.dmg, dx / dist, dz / dist, e);
+          } else {
+            const adx = S.pos.x - e.g.position.x, adz = S.pos.z - e.g.position.z;
+            const ad = Math.max(0.001, Math.hypot(adx, adz));
+            const hitR = (e.type === 'golem' || e.type === 'boss') ? st.range + 1.2 : st.range + 0.7;
+            if (ad < hitR && jumpY < 0.6) damageHero(st.dmg, adx / ad, adz / ad, e);
           }
           sfx('whoosh');
         }
@@ -2661,6 +2749,21 @@ function tick() {
     TGT.shLx = -0.7; TGT.shRx = -0.7;
   }
   applyPose(1 - Math.exp(-(atkState === 'attack' ? 22 : 12) * dtH));
+  // скелетный герой: настоящие анимации
+  if (heroMixer) {
+    if (dead) {
+      heroPlay('Death', true);
+    } else {
+      let want = 'Idle';
+      if (atkState === 'dash') want = 'Running';
+      else if (atkState === 'attack') want = 'Punch';
+      else if (jumpY > 0.05) want = 'Jump';
+      else if (m > 0.55) want = 'Running';
+      else if (m > 0.05) want = 'Walking';
+      heroPlay(want, want === 'Punch');
+    }
+    try { heroMixer.update(dtH); } catch (err) { heroMixer = null; heroSk.visible = false; body.visible = true; }
+  }
   const bob = Math.abs(Math.cos(S.phase)) * 0.05 * m;
   body.position.y = bob;
   // пульс демонической руки: дыхание в покое, вспышка при ударе
@@ -2687,7 +2790,7 @@ function tick() {
   if (dead) {
     deathAnimT = Math.min(1, deathAnimT + dtRaw * 1.6);
     hero.visible = true;
-    hero.rotation.x = -(Math.PI / 2) * (1 - Math.pow(1 - deathAnimT, 3));
+    if (!heroMixer) hero.rotation.x = -(Math.PI / 2) * (1 - Math.pow(1 - deathAnimT, 3));
   } else {
     hero.rotation.x = 0;
   }
