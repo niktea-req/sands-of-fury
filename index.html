@@ -17,7 +17,7 @@ Content-Type: text/html
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>SANDS OF FURY — proto v7.1</title>
+<title>SANDS OF FURY — proto v8</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   #c { filter: saturate(1.14) contrast(1.06); }
@@ -153,7 +153,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v7.1 · контрастный свет</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v8 · детализация окружения</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="combo" class="hud"></div>
 <div id="hpwrap" class="hud"><div id="hpbar"><div id="hpfill"></div></div><div id="wave">ВОЛНА 1</div></div>
@@ -393,7 +393,61 @@ for (let i = 0; i < 12; i++) {
   cap.position.set(x, 7.2, z);
   cap.rotation.y = a;
   scene.add(cap);
+  // полноценная колонна: плита, база, шейка, золотая плита
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.3, 1.5), wallMat);
+  plinth.position.set(x, 0.15, z);
+  plinth.rotation.y = a;
+  scene.add(plinth);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.98, 0.55, 10), colMat);
+  base.position.set(x, 0.58, z);
+  scene.add(base);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.55, 0.2, 10), goldMat);
+  neck.position.set(x, 6.88, z);
+  scene.add(neck);
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.16, 1.35), goldMat);
+  slab.position.set(x, 7.48, z);
+  slab.rotation.y = a;
+  scene.add(slab);
 }
+// руины: обломки песчаника у кромки арены
+for (let i = 0; i < 16; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const r = 15.5 + Math.random() * 5;
+  const rub = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4 + Math.random() * 0.7, 0.25 + Math.random() * 0.5, 0.35 + Math.random() * 0.6),
+    Math.random() < 0.5 ? colMat : wallMat
+  );
+  rub.position.set(Math.cos(a) * r, 0.18, Math.sin(a) * r);
+  rub.rotation.set((Math.random() - 0.5) * 0.5, Math.random() * Math.PI, (Math.random() - 0.5) * 0.5);
+  scene.add(rub);
+}
+// барельефы на стене арены
+for (let i = 0; i < 8; i++) {
+  const a = (i + 0.5) / 8 * Math.PI * 2;
+  const rel = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.1, 0.12), i % 2 ? goldMat : tealMat);
+  rel.position.set(Math.cos(a) * (ARENA_R - 1.16), 2.6, Math.sin(a) * (ARENA_R - 1.16));
+  rel.rotation.y = -a + Math.PI / 2;
+  scene.add(rel);
+}
+// восточные врата
+(function () {
+  const ga = Math.PI * 0.25;
+  const gx = Math.cos(ga) * (ARENA_R - 1.0), gz = Math.sin(ga) * (ARENA_R - 1.0);
+  for (let s = -1; s <= 1; s += 2) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(1.0, 5.2, 0.9), colMat);
+    pil.position.set(gx + Math.cos(ga + Math.PI / 2) * 1.6 * s, 2.6, gz + Math.sin(ga + Math.PI / 2) * 1.6 * s);
+    pil.rotation.y = -ga + Math.PI / 2;
+    scene.add(pil);
+  }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.7, 1.1), colMat);
+  lintel.position.set(gx, 5.55, gz);
+  lintel.rotation.y = -ga + Math.PI / 2;
+  scene.add(lintel);
+  const crest = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 0.95), goldMat);
+  crest.position.set(gx, 6.05, gz);
+  crest.rotation.y = -ga + Math.PI / 2;
+  scene.add(crest);
+})();
 // арки между колоннами (через одну)
 const archGeo = new THREE.TorusGeometry(2.35, 0.16, 8, 14, Math.PI);
 for (let i = 0; i < 6; i++) {
