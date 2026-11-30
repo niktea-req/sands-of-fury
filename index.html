@@ -17,7 +17,7 @@ Content-Type: text/html
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<title>SANDS OF FURY — proto v14</title>
+<title>SANDS OF FURY — proto v15</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   #c { filter: saturate(1.14) contrast(1.06); }
@@ -162,7 +162,7 @@ Content-Type: text/html
 
 <canvas id="c" data-engine="three.js r159" width="1280" height="960"></canvas>
 <div id="vignette"></div>
-<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v14 · суровый принц</div></div>
+<div id="logo" class="hud"><div class="t">SANDS OF FURY</div><div class="s">proto v15 · акварельная Персия</div></div>
 <div id="stats" class="hud"><div id="fps">— fps</div></div>
 <div id="bossbar" class="hud"><div id="bossname">ИФРИТ · СТРАЖ ПЕСКОВ</div><div id="bosstrack"><div id="bossfill"></div></div></div>
 <div id="combo" class="hud"></div>
@@ -211,6 +211,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 window.__GLTFLoader = GLTFLoader;
 
@@ -251,6 +252,44 @@ bloomPass = new UnrealBloomPass(
 );
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
+// акварельный грейд: бумажный grain + виньетка + тёплый тон + лёгкая аберрация
+let aquaPass = null;
+const AquaShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 }
+  },
+  vertexShader: [
+    'varying vec2 vUv;',
+    'void main() {',
+    '  vUv = uv;',
+    '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);',
+    '}'
+  ].join('\n'),
+  fragmentShader: [
+    'uniform sampler2D tDiffuse;',
+    'uniform float uTime;',
+    'varying vec2 vUv;',
+    'float aqHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
+    'void main() {',
+    '  vec2 uv = vUv;',
+    '  vec2 ca = (uv - 0.5) * 0.0028;',
+    '  vec4 c = texture2D(tDiffuse, uv);',
+    '  c.r = texture2D(tDiffuse, uv + ca).r;',
+    '  c.b = texture2D(tDiffuse, uv - ca).b;',
+    '  float g = aqHash(floor(uv * vec2(540.0, 960.0)) + floor(uTime * 7.0) * 0.37);',
+    '  c.rgb += (g - 0.5) * 0.05;',
+    '  c.rgb = pow(c.rgb, vec3(0.97, 1.0, 1.05));',
+    '  float d = distance(uv, vec2(0.5, 0.46));',
+    '  c.rgb *= 0.76 + 0.24 * (1.0 - smoothstep(0.3, 0.92, d));',
+    '  gl_FragColor = c;',
+    '}'
+  ].join('\n')
+};
+try {
+  aquaPass = new ShaderPass(AquaShader);
+  composer.addPass(aquaPass);
+} catch (err) { aquaPass = null; }
 // защита от зума страницы (двойной тап и pinch на iOS)
 document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
 document.addEventListener('gesturechange', function (e) { e.preventDefault(); });
@@ -926,6 +965,103 @@ const blob = new THREE.Mesh(
 blob.rotation.x = -Math.PI / 2;
 blob.position.y = 0.02;
 scene.add(blob);
+
+/* ============================== АТМОСФЕРА (v15) ============================== */
+// солнце с короной у горизонта
+const sunGlow = makeGlow(0xffdfae, 30);
+sunGlow.material.opacity = 0.85;
+sunGlow.position.set(-26, 11, -30);
+scene.add(sunGlow);
+const sunGlow2 = makeGlow(0xfff1cf, 13);
+sunGlow2.material.opacity = 0.9;
+sunGlow2.position.set(-26, 11, -30);
+scene.add(sunGlow2);
+
+// божественные лучи сквозь восточные врата
+const rayTexCv = document.createElement('canvas');
+rayTexCv.width = 64; rayTexCv.height = 128;
+(function () {
+  const rc = rayTexCv.getContext('2d');
+  const gr = rc.createLinearGradient(0, 0, 0, 128);
+  gr.addColorStop(0, 'rgba(255,236,196,0.85)');
+  gr.addColorStop(0.55, 'rgba(255,226,176,0.35)');
+  gr.addColorStop(1, 'rgba(255,220,160,0)');
+  rc.fillStyle = gr;
+  rc.fillRect(0, 0, 64, 128);
+})();
+const rayTex = new THREE.CanvasTexture(rayTexCv);
+const godRays = [];
+for (let i = 0; i < 4; i++) {
+  const rm = new THREE.MeshBasicMaterial({
+    map: rayTex, transparent: true, opacity: 0.12,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+  });
+  const ray = new THREE.Mesh(new THREE.PlaneGeometry(2.4 + i * 0.5, 13), rm);
+  const ga = Math.PI * 0.25;
+  ray.position.set(Math.cos(ga) * (18.5 - i * 1.6), 5.6, Math.sin(ga) * (18.5 - i * 1.6));
+  ray.rotation.y = -ga;
+  ray.rotation.x = 0.42;
+  scene.add(ray);
+  godRays.push(ray);
+}
+
+// золотая пыль в воздухе
+const DUST_N = 140;
+const dustGeo = new THREE.BufferGeometry();
+const dustArr = new Float32Array(DUST_N * 3);
+for (let i = 0; i < DUST_N; i++) {
+  dustArr[i * 3] = (Math.random() * 2 - 1) * 19;
+  dustArr[i * 3 + 1] = 0.4 + Math.random() * 6.5;
+  dustArr[i * 3 + 2] = (Math.random() * 2 - 1) * 19;
+}
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustArr, 3));
+const dustPts = new THREE.Points(dustGeo, new THREE.PointsMaterial({
+  map: glowTex, color: 0xffe9b8, size: 0.24, transparent: true, opacity: 0.32,
+  blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+}));
+scene.add(dustPts);
+
+// птицы над ареной
+const birds = [];
+const birdMat = new THREE.MeshBasicMaterial({ color: 0x3a2c1e, side: THREE.DoubleSide });
+for (let i = 0; i < 6; i++) {
+  const b = new THREE.Group();
+  const wl = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.24), birdMat);
+  wl.position.set(-0.5, 0, 0);
+  const wr = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.24), birdMat);
+  wr.position.set(0.5, 0, 0);
+  wl.rotation.x = -Math.PI / 2; wr.rotation.x = -Math.PI / 2;
+  b.add(wl, wr);
+  scene.add(b);
+  birds.push({
+    g: b, wl: wl, wr: wr,
+    r: 23 + i * 2.1, h: 9.5 + i * 1.15, sp: 0.055 + (i % 3) * 0.021, ph: i * 1.05
+  });
+}
+function updateAtmosphere(dt) {
+  // пульс лучей
+  for (let i = 0; i < godRays.length; i++) {
+    godRays[i].material.opacity = 0.1 + Math.sin(worldT * 0.7 + i * 1.4) * 0.045;
+  }
+  // дрейф пылинок
+  const arr = dustGeo.attributes.position.array;
+  for (let i = 0; i < DUST_N; i++) {
+    arr[i * 3 + 1] += dt * 0.14;
+    arr[i * 3] += Math.sin(worldT * 0.32 + i * 1.3) * dt * 0.09;
+    if (arr[i * 3 + 1] > 7.2) arr[i * 3 + 1] = 0.35;
+  }
+  dustGeo.attributes.position.needsUpdate = true;
+  // птицы: круговой полёт + взмахи
+  for (let i = 0; i < birds.length; i++) {
+    const bd = birds[i];
+    const ang = worldT * bd.sp + bd.ph;
+    bd.g.position.set(Math.cos(ang) * bd.r, bd.h + Math.sin(worldT * 0.7 + i) * 0.7, Math.sin(ang) * bd.r);
+    bd.g.rotation.y = -ang;
+    const flap = Math.sin(worldT * 7 + i * 1.3) * 0.6;
+    bd.wl.rotation.z = -flap;
+    bd.wr.rotation.z = flap;
+  }
+}
 
 /* ============================== ЗВУК ============================== */
 let AC = null, sndOn = true, noiseBuf = null;
@@ -2719,6 +2855,9 @@ function tick() {
     t.rotation.x = -0.35 + Math.sin(worldT * 5 + i * 1.7) * 0.28 + m * 0.5;
     t.rotation.z = Math.sin(worldT * 3.1 + i * 2.2) * 0.2;
   }
+  // атмосфера v15
+  if (aquaPass) aquaPass.uniforms.uTime.value = worldT;
+  updateAtmosphere(dtW);
   const bob = Math.abs(Math.cos(S.phase)) * 0.05 * m;
   body.position.y = bob;
   // пульс демонической руки: дыхание в покое, вспышка при ударе
@@ -2843,6 +2982,7 @@ function tick() {
         renderer.setPixelRatio(1);
         if (composer) composer.setPixelRatio(1);
         if (bloomPass) bloomPass.strength = 0.24;
+        if (aquaPass) aquaPass.enabled = false;
       }
     }
   }
